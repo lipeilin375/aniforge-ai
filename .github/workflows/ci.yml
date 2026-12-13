@@ -53,3 +53,6 @@ jobs:
       - name: Check Rust backend
         working-directory: source/src-tauri
         run: cargo check
+      - name: Compile MiniMax H3 gateway
+        working-directory: source
+        run: python -m compileall -q services/h3-gateway
