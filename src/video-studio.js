@@ -1,0 +1,123 @@
+const $ = (s) => document.querySelector(s);
+const join = (base, path) => (base || '').replace(/\/$/, '') + '/' + (path || '').replace(/^\//, '');
+const authHeaders = (settings) => ({ Authorization: 'Bearer ' + (settings.videoApiToken || '') });
+function escapeHtml(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function boardOptions(project) {
+  return (project.storyboard || []).map((b, i) => '<option value="' + i + '">镜头 ' + String(i + 1).padStart(2, '0') + ' · ' + escapeHtml(b.title || b.scene || b.visual || '') + '</option>').join('');
+}
+function jobCard(job) {
+  const status = ({queued:'排队中',running:'生成中',succeeded:'已完成',failed:'失败',cancelled:'已取消'})[job.status] || job.status;
+  const progress = Math.max(0, Math.min(100, Number(job.progress || 0)));
+  const actions = (job.status === 'queued' || job.status === 'running' ? '<button class="secondary" data-cancel-job="' + escapeHtml(job.job_id) + '">取消任务</button>' : '') +
+    (job.status === 'succeeded' ? '<button class="secondary" data-preview-video="' + escapeHtml(job.job_id) + '">加载预览</button><button class="secondary" data-download-video="' + escapeHtml(job.job_id) + '">下载 MP4</button>' : '');
+  return '<article class="video-job-card" data-job-card="' + escapeHtml(job.job_id) + '">' +
+    '<div class="video-job-head"><div><b>' + escapeHtml(job.title || job.workflow || 'H3 视频任务') + '</b><small>' + escapeHtml(job.workflow || '') + ' · ' + escapeHtml(job.created_at || '') + '</small></div><span class="video-status ' + escapeHtml(job.status) + '">' + status + '</span></div>' +
+    '<div class="video-progress"><span style="width:' + progress + '%"></span></div><small class="video-job-stage">' + escapeHtml(job.stage || 'queued') + ' · ' + progress + '%</small>' +
+    (job.error ? '<p class="video-error">' + escapeHtml(job.error) + '</p>' : '') +
+    '<div class="video-job-actions">' + actions + '</div><div class="video-preview" id="video-preview-' + escapeHtml(job.job_id) + '"></div></article>';
+}
+export function renderVideoStudio(project) {
+  if (!project) return '<div class="empty-state"><div class="empty-icon">▶</div><h1>视频工坊</h1><p>先创建或选择一个漫剧项目，再从分镜生成视频。</p></div>';
+  const jobs = project.videoJobs || [];
+  return '<div class="page-heading"><div><div class="eyebrow">VIDEO STUDIO / 06</div><h1>MiniMax H3 视频工坊</h1><p>将分镜、关键帧与角色参考素材转成可管理的视频镜头。</p></div><span class="tag">MiniMax H3</span></div>' +
+  '<div class="video-workspace"><section class="editor-card video-create"><div class="video-section-title"><b>创建视频任务</b><small>通过 AutoDL 网关调用 ComfyUI H3 工作流</small></div>' +
+  '<div class="field-row"><div><label>生成模式</label><select id="videoWorkflow"><option value="fl2va">FL2VA · 文本 / 首尾帧</option><option value="ref2va">Ref2VA · 多模态参考</option></select></div><div><label>关联分镜</label><select id="videoBoard"><option value="">不关联分镜</option>' + boardOptions(project) + '</select></div></div>' +
+  '<label>视频动作与镜头提示词</label><textarea id="videoPrompt" class="large-text" placeholder="描述镜头主体、动作节拍、场景、镜头运动、情绪与结尾状态。"></textarea>' +
+  '<label>负面提示词</label><textarea id="videoNegative" class="negative-prompt" placeholder="避免角色变形、肢体错误、闪烁、镜头跳变等……"></textarea>' +
+  '<div class="field-row"><div><label>时长</label><select id="videoDuration">' + [4,5,6,8,10,12,15].map(n => '<option value="' + n + '"' + (n === 5 ? ' selected' : '') + '>' + n + ' 秒</option>').join('') + '</select></div><div><label>画面比例</label><select id="videoRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option></select></div></div>' +
+  '<div class="field-row"><div><label>随机种子（-1 为随机）</label><input id="videoSeed" type="number" value="-1" min="-1"></div><div><label>生成说明</label><div class="video-hint">H3 单段建议 4–15 秒。长场景拆成多个分镜。</div></div></div><div class="divider-line"></div>' +
+  '<div id="fl2vaInputs"><label>首帧图片（可选）</label><input id="videoFirstFrame" type="file" accept="image/png,image/jpeg,image/webp"><label>尾帧图片（可选）</label><input id="videoLastFrame" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
+  '<div id="ref2vaInputs" hidden><label>角色 / 场景参考图片（最多 9 张）</label><input id="videoRefImages" type="file" accept="image/*" multiple><label>动作 / 镜头参考视频（最多 3 个）</label><input id="videoRefVideos" type="file" accept="video/*" multiple><label>音频参考（最多 3 个）</label><input id="videoRefAudios" type="file" accept="audio/*" multiple></div>' +
+  '<div class="video-actions"><button class="primary" id="submitVideoJob">✦ 提交 H3 生成任务</button><button class="secondary" id="fillVideoFromBoard">从分镜填充</button></div><div id="videoStudioStatus" class="status-message"></div>' +
+  '<p class="notice">生成会消耗 AutoDL GPU 运行时间。首帧/尾帧用于 FL2VA；角色图片、视频和音频参考用于 Ref2VA。请先在设置页配置网关 URL 与 Token。</p></section>' +
+  '<section class="video-jobs"><div class="gallery-heading"><div><h2>项目视频任务</h2><p>' + jobs.length + ' 个任务 · 自动刷新进度</p></div></div><div id="videoJobList">' + (jobs.length ? jobs.slice().reverse().map(jobCard).join('') : '<div class="hint-card">尚无视频任务。选择一个分镜开始生成。</div>') + '</div></section></div>';
+}
+export function bindVideoStudio(project, state, helpers) {
+  if (!project) return;
+  const settings = state.settings, mode = $('#videoWorkflow');
+  const toggleMode = () => { const ref = mode.value === 'ref2va'; $('#fl2vaInputs').hidden = ref; $('#ref2vaInputs').hidden = !ref; };
+  mode.addEventListener('change', toggleMode); toggleMode();
+  const getBoard = () => { const value = $('#videoBoard').value; return value === '' ? null : (project.storyboard || [])[Number(value)]; };
+  const fillBoard = () => {
+    const board = getBoard(); if (!board) return helpers.toast('请先选择一个分镜');
+    $('#videoPrompt').value = board.video_prompt || [board.visual,board.action,board.expression,board.camera,board.composition,board.lighting,board.continuity].filter(Boolean).join('；');
+    $('#videoNegative').value = board.video_negative_prompt || board.negative_prompt || 'flicker, jitter, identity drift, deformed anatomy, extra limbs, inconsistent costume, text, watermark';
+  };
+  $('#fillVideoFromBoard').addEventListener('click', fillBoard);
+  $('#videoBoard').addEventListener('change', () => { if ($('#videoBoard').value !== '') fillBoard(); });
+  const persistJobs = async () => { project.updated_at = new Date().toLocaleString(); await helpers.persist(project); };
+  const apiPath = (template,id) => template.replaceAll('{job_id}', encodeURIComponent(id));
+  async function request(path, options={}) {
+    const response = await fetch(join(settings.videoGatewayUrl,path),{...options,headers:{...authHeaders(settings),...(options.headers||{})}});
+    if (!response.ok) throw new Error('视频服务 HTTP ' + response.status + ': ' + (await response.text()).slice(0,500));
+    return response;
+  }
+  async function pollJob(job) {
+    try {
+      const response = await request(apiPath(settings.videoJobPath || '/api/v1/video/jobs/{job_id}',job.job_id));
+      const result = await response.json(); Object.assign(job,result);
+      if (result.status === 'succeeded') {
+        project.generatedVideos = project.generatedVideos || [];
+        if (!project.generatedVideos.some(v => v.job_id === job.job_id)) project.generatedVideos.push({
+          id: crypto.randomUUID(),job_id:job.job_id,title:job.title || ('镜头视频 · ' + job.workflow),
+          workflow:job.workflow,prompt:job.prompt || '',seed:job.seed,created_at:job.created_at,
+          download_path:apiPath(settings.videoDownloadPath || '/api/v1/video/jobs/{job_id}/download',job.job_id)
+        });
+      }
+      await persistJobs();
+    } catch(error) { job.poll_error = error.message; }
+  }
+  async function refreshJobs() {
+    const active=(project.videoJobs||[]).filter(j=>['queued','running'].includes(j.status)); if(!active.length)return;
+    for(const job of active)await pollJob(job);
+    const list=$('#videoJobList'); if(list){list.innerHTML=(project.videoJobs||[]).slice().reverse().map(jobCard).join('');bindJobButtons();}
+  }
+  async function preview(jobId) {
+    const target=$('#video-preview-'+CSS.escape(jobId)); if(!target)return; target.textContent='正在加载视频…';
+    try { const response=await request(apiPath(settings.videoDownloadPath || '/api/v1/video/jobs/{job_id}/download',jobId)); const url=URL.createObjectURL(await response.blob()); target.innerHTML='<video controls playsinline preload="metadata" src="'+url+'"></video>'; }
+    catch(error){target.textContent=error.message;}
+  }
+  async function download(jobId) {
+    const job=(project.videoJobs||[]).find(j=>j.job_id===jobId); if(!job)return;
+    try { const response=await request(apiPath(settings.videoDownloadPath || '/api/v1/video/jobs/{job_id}/download',jobId)); const url=URL.createObjectURL(await response.blob()); const a=document.createElement('a');a.href=url;a.download=(job.title||'aniforge-video')+'-'+jobId.slice(0,8)+'.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000); }
+    catch(error){helpers.toast(error.message);}
+  }
+  function bindJobButtons() {
+    document.querySelectorAll('[data-cancel-job]').forEach(button=>button.onclick=async()=>{
+      const id=button.dataset.cancelJob;
+      try { await request(apiPath(settings.videoCancelPath || '/api/v1/video/jobs/{job_id}/cancel',id),{method:'POST'});const job=project.videoJobs.find(j=>j.job_id===id);if(job)job.status='cancelled';await persistJobs();await refreshJobs(); }
+      catch(error){helpers.toast(error.message);}
+    });
+    document.querySelectorAll('[data-preview-video]').forEach(button=>button.onclick=()=>preview(button.dataset.previewVideo));
+    document.querySelectorAll('[data-download-video]').forEach(button=>button.onclick=()=>download(button.dataset.downloadVideo));
+  }
+  bindJobButtons();
+  $('#submitVideoJob').addEventListener('click',async()=>{
+    const prompt=$('#videoPrompt').value.trim(); if(prompt.length<3)return helpers.toast('请先填写具体的视频提示词');
+    if(!settings.videoGatewayUrl||!settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
+    const workflow=mode.value,board=getBoard(),button=$('#submitVideoJob'),status=$('#videoStudioStatus');
+    button.disabled=true;button.textContent='正在提交…';status.textContent='正在上传参考素材并创建任务…';
+    try {
+      const requestData={workflow,prompt,negative_prompt:$('#videoNegative').value.trim(),duration_seconds:Number($('#videoDuration').value),aspect_ratio:$('#videoRatio').value,seed:Number($('#videoSeed').value),project_id:project.id,storyboard_id:board?.id|| (board?String((project.storyboard||[]).indexOf(board)+1):'')};
+      const form=new FormData();form.append('request_json',JSON.stringify(requestData));
+      const add=(field,file)=>{if(file)form.append(field,file);};
+      if(workflow==='fl2va'){add('first_frame',$('#videoFirstFrame').files[0]);add('last_frame',$('#videoLastFrame').files[0]);}
+      else {
+        const appendMany=(field,files)=>Array.from(files||[]).forEach(file=>form.append(field,file));
+        appendMany('reference_images',$('#videoRefImages').files);appendMany('reference_videos',$('#videoRefVideos').files);appendMany('reference_audios',$('#videoRefAudios').files);
+      }
+      const response=await request(settings.videoSubmitPath || '/api/v1/video/jobs',{method:'POST',body:form});const created=await response.json();
+      const job={...created,title:board?'镜头 '+requestData.storyboard_id:'新视频任务',prompt,workflow,progress:0,stage:'queued'};
+      project.videoJobs=project.videoJobs||[];project.videoJobs.push(job);await persistJobs();
+      status.textContent='任务已提交：'+created.job_id+'。正在等待 AutoDL GPU。';
+      const list=$('#videoJobList');if(list){list.innerHTML=project.videoJobs.slice().reverse().map(jobCard).join('');bindJobButtons();}
+      await pollJob(job);const updated=$('#videoJobList');if(updated){updated.innerHTML=project.videoJobs.slice().reverse().map(jobCard).join('');bindJobButtons();}
+    } catch(error){status.textContent='任务提交失败：'+error.message;}
+    finally{button.disabled=false;button.textContent='✦ 提交 H3 生成任务';}
+  });
+  const interval=Math.max(2000,Number(settings.videoPollInterval||5000));
+  if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status))){
+    const tick=async()=>{await refreshJobs();if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);};
+    setTimeout(tick,interval);
+  }
+}
