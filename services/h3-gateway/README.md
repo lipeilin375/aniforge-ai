@@ -41,5 +41,5 @@ Ref2VA accepts up to 9 images, 3 videos and 3 audio clips. The selected ComfyUI 
 - Put `H3_DATA_DIR` on AutoDL's persistent data disk. Back up `jobs.sqlite3`, workflow JSON, and output files.
 - The gateway serializes H3 jobs by default. Increase `MAX_CONCURRENT_JOBS` only after validating VRAM and model offload behaviour.
 - This is a single-instance gateway. For multi-worker deployments, replace in-memory task scheduling with a durable queue/worker service.
-- ComfyUI output node must save a video (for example an MP4 Video Combine node) into the output history. The gateway accepts `videos`, `gifs`, or `images` history outputs but rejects non-video file extensions.
+- ComfyUI output node must save a video (for example an MP4 Video Combine node) into the output history. The gateway prefers `videos` outputs from ComfyUI history and accepts MP4/WebM/MOV/MKV file extensions. Ensure the selected workflow writes an actual video output.
 - This implementation is a starter service. Validate workflow input mapping, actual output extension, upload limits, and restart behaviour with your specific ComfyUI build before production use.
