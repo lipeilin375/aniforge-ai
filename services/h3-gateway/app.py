@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import mimetypes
 import os
-import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -217,7 +217,7 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                         video_response = await client.get(f"{COMFY_URL}/view", params=params)
                         video_response.raise_for_status()
                         ext = Path(params["filename"]).suffix.lower() or ".mp4"
-                        if ext not in {".mp4", ".webm", ".mov", ".mkv", ".gif"}:
+                        if ext not in {".mp4", ".webm", ".mov", ".mkv"}:
                             raise RuntimeError(f"Workflow output is not a video: {ext}")
                         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
                         target = OUTPUT_DIR / f"{job_id}{ext}"
@@ -312,7 +312,7 @@ async def job_status(job_id: str) -> dict:
         raise HTTPException(404, "Job not found")
     video = None
     if row["status"] == "succeeded" and row["video_path"] and Path(row["video_path"]).is_file():
-        video = {"filename": row["video_name"], "mime_type": "video/mp4", "download_url": f"/api/v1/video/jobs/{job_id}/download"}
+        video = {"filename": row["video_name"], "mime_type": mimetypes.guess_type(row["video_name"])[0] or "application/octet-stream", "download_url": f"/api/v1/video/jobs/{job_id}/download"}
     return {
         "job_id": row["job_id"], "status": row["status"], "progress": row["progress"], "stage": row["stage"],
         "workflow": row["workflow"], "seed": row["seed"], "error": row["error"], "video": video,
@@ -328,7 +328,7 @@ async def download_video(job_id: str):
     path = Path(row["video_path"]).resolve()
     if OUTPUT_DIR.resolve() not in path.parents or not path.is_file():
         raise HTTPException(404, "Video file not found")
-    return FileResponse(path, media_type="video/mp4", filename=row["video_name"])
+    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream", filename=row["video_name"])
 
 
 @app.post("/api/v1/video/jobs/{job_id}/cancel", dependencies=[Depends(auth)])
