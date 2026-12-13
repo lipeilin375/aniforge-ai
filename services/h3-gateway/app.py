@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 DATA_DIR = Path(os.getenv("H3_DATA_DIR", "/root/autodl-tmp/h3"))
@@ -26,6 +27,8 @@ MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "100"))
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("MAX_CONCURRENT_JOBS", "1")))
 INPUT_MAP = json.loads(os.getenv("H3_INPUT_MAP", "{}"))
 app = FastAPI(title="AniForge MiniMax H3 Gateway", version="0.1.0")
+cors_origins = [x.strip() for x in os.getenv("ANIFORGE_CORS_ORIGINS", "tauri://localhost,http://tauri.localhost,https://tauri.localhost,http://localhost:1420").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
 semaphore = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 tasks: dict[str, asyncio.Task] = {}
 
@@ -81,7 +84,7 @@ class JobRequest(BaseModel):
 def update_job(job_id: str, **values: Any) -> None:
     if not values:
         return
-    allowed = {"status", "progress", "stage", "prompt_id", "video_path", "video_name", "error"}
+    allowed = {"status", "progress", "stage", "prompt_id", "video_path", "video_name", "error", "seed"}
     fields = {k: v for k, v in values.items() if k in allowed}
     fields["updated_at"] = utcnow()
     assignments = ", ".join(f"{k}=?" for k in fields)
@@ -151,6 +154,7 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                 if reference_audios:
                     values["reference_audios"] = [await upload_to_comfy(f, client) for f in reference_audios]
 
+                update_job(job_id, seed=values["seed"])
                 for key, path in mapping.items():
                     if key in values:
                         value = values[key]
@@ -205,6 +209,9 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
         except Exception as exc:
             update_job(job_id, status="failed", stage="failed", error=str(exc)[:2000])
         finally:
+            for staged in [first_frame, last_frame, *reference_images, *reference_videos, *reference_audios]:
+                if staged:
+                    staged.unlink(missing_ok=True)
             tasks.pop(job_id, None)
 
 
