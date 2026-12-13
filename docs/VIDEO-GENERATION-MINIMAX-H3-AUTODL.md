@@ -2,7 +2,7 @@
 
 > 状态：部署设计与操作手册。此文档定义 AniForge AI 的目标视频推理服务，不代表仓库已经包含可直接启动的 H3 服务端或桌面端视频生成 UI。
 >
-> 推荐路线：**AutoDL 单卡 RTX 5090 32GB + ComfyUI + MiniMax H3 INT8/NVFP4 量化模型 + 轻量 FastAPI 网关**。先用 FL2VA 完成文生视频/首尾帧视频，再按需启用 Ref2VA 多模态参考生成。
+> 推荐路线：**AutoDL 单卡 RTX 5090 32GB（量化 + CPU offload）+ 最新 ComfyUI 原生 H3 节点 + MiniMax H3 ComfyUI 量化权重 + 本仓库 FastAPI 网关**。先用 T2VA/FL2VA 跑通，再按需启用 Ref2VA。预算充足时优先选择 48GB/80GB 显存实例，减少 offload。
 
 ## 1. 为什么采用这套方案
 
@@ -13,7 +13,7 @@ MiniMax H3 不是普通的单一 T2V 模型，而是一套音视频多模态生�
 | H3-Base-FL2VA | 文本生成视频；可选首帧、尾帧或首尾帧 | 从分镜关键帧生成镜头片段 |
 | H3-Base-Ref2VA | 使用图片、视频、音频作为参考生成 | 角色外观、服装、场景和动作参考一致性 |
 
-H3 原生生成视频与立体声音频，典型规格为 4–15 秒、24 FPS、32 kHz stereo；开源 Base 权重默认短边 768p。官方 2K 工作流还会使用托管的 H3-Context-IR 和 H3-Regenerate-2K 阶段，不能把本地 768p 推理误认为本地原生 2K。
+H3 原生生成视频与立体声音频，支持 4–15 秒片段。官方将任务划分为 T2VA（纯文本）、FL2VA（可选首帧/尾帧）和 Ref2VA（多模态参考）；Ref2VA 最多支持 9 张图片、3 段视频和 3 段音频。开源 H3-Base 本地工作流以 768p 为基线；官方完整 2K 流程还需要托管的 H3-Context-IR 和 H3-Regenerate-2K 阶段。
 
 本项目选择 ComfyUI 而不是直接把模型加载进 Tauri：
 - ComfyUI 已有 H3 工作流节点和可视化调试能力。
@@ -36,7 +36,7 @@ H3 原生生成视频与立体声音频，典型规格为 4–15 秒、24 FPS、
 
 **显存说明：** 5090 32GB 是采用消费卡量化模型与 CPU offload 的成本优先路线，不等同于 BF16 全量常驻显存。若 AutoDL 有预算充足的 80GB GPU（例如 A100 80GB/H100 80GB），优先选择 80GB 级别以降低 offload 压力。不同 ComfyUI 节点版本、分辨率、帧数和参考素材会改变峰值显存；首次部署必须先做短片冒烟测试。
 
-社区 AutoDL 部署记录给出了 RTX 5090 32GB 单卡的量化 ComfyUI 路线，模型文件总量约 59.08 GiB。它可作为部署参考，不是对所有 AutoDL 镜像/驱动组合的性能保证。
+32GB 显存应采用 pruned INT8/FP8/NVFP4 等适配 ComfyUI 的量化组合，并启用模型 offload；模型权重与文本编码器的显存占用叠加后，仍可能超过显存容量。量化文件的来源、精度和兼容性必须逐项核对。
 
 ## 3. 目录规划
 
@@ -97,26 +97,25 @@ PY
 
 ### 4.2 模型选择
 
-模型仓库建议使用 `Comfy-Org/MiniMax-H3` 的 ComfyUI 单文件量化权重。先下载 FL2VA 所需组件，跑通后再下载 Ref2VA Transformer：
+优先使用官方 ComfyUI 模型仓库 Comfy-Org/MiniMax-H3 中与当前 ComfyUI H3 节点匹配的量化权重。不要把所有精度、FL2VA/Ref2VA 变体全部下载到实例。
 
-| 组件 | 参考文件 | 用途 |
-|---|---|---|
-| FL2VA Transformer | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | 文生视频/首尾帧 |
-| Ref2VA Transformer | `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | 多模态参考视频 |
-| Text Encoder | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | 文本/多模态编码 |
-| Video VAE | `minimax_h3_video_vae_fp16.safetensors` | 视频解码 |
-| Audio VAE | `minimax_h3_audio_vae_fp32.safetensors` | 音频解码 |
+建议首次验证只下载 FL2VA 所需的 Transformer、文本编码器、视频 VAE 与音频 VAE；确认输出后再补 Ref2VA 对应权重。官方原始仓库 MiniMaxAI/MiniMax-H3 提供 BF16 checkpoint；Comfy-Org 提供适配 ComfyUI 的单文件模型及不同精度版本。社区转换的 NVFP4/GGUF 等权重不是 MiniMax 官方原始发布物，必须核对转换说明和节点兼容性。
 
-以上组合约 59GiB，下载前核对模型仓库当前文件名、revision、文件大小和 SHA-256。不要把未验证的镜像站文件视为可信模型文件。模型缓存、权重与输出均放数据盘。
+参考仓库：
+- 原始权重与官方模型说明：MiniMaxAI/MiniMax-H3
+- ComfyUI 单文件权重：Comfy-Org/MiniMax-H3
+- 量化硬件选择参考：MiniMax-AI/awesome-minimax-h3-integration 的本地运行指南
 
-官方仓库也提供原始 BF16 checkpoint 及 SGLang/vLLM 等部署路线；本方案选择 ComfyUI 量化权重，是为了优先适配 AutoDL 单卡消费级 GPU 和可视化工作流。
+下载前记录 Hugging Face repo、revision、具体文件名、文件大小和 SHA-256。只下载实际工作流需要的模型文件；模型缓存、权重与输出均放数据盘。不要依赖文档中长期不变的文件名，因仓库会增加精度和变体。
 
 ### 4.3 工作流
 
 准备两份 ComfyUI **Save (API Format)** JSON：
 
-- `workflows/h3-fl2va-api.json`：首选工作流，支持纯文本、首帧、尾帧、首尾帧。
-- `workflows/h3-ref2va-api.json`：增强工作流，支持角色/场景参考图，以及官方节点支持的参考视频、音频。
+- workflows/h3-fl2va-api.json：本地 API 工作流，支持纯文本与首帧/尾帧控制。
+- workflows/h3-ref2va-api.json：参考生成工作流，支持角色/场景图片，以及工作流节点支持的视频、音频参考。
+
+ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3_i2v.json、video_minimax_h3_r2v.json，以及 API 模板 api_minimax_h3_t2v.json、api_minimax_h3_r2v.json、api_minimax_h3_flf2v.json。建议先从官方模板导出 API JSON，再按网关配置映射节点 ID。
 
 将工作流中正向提示词、负向提示词、seed、首帧/尾帧/参考素材输入节点设为可由 API 覆盖的参数。不要使用普通 UI workflow JSON 代替 API JSON。
 
@@ -152,7 +151,7 @@ MiniMax H3 FL2VA / Ref2VA
 
 ## 6. AniForge 与服务端 API 契约
 
-桌面端后续在「模型设置 → 服务与提示词中心」增加独立的「视频生成」配置，不复用图像生成 API Key：
+桌面端已增加「视频工坊」及「模型设置 → 服务与提示词中心 → MiniMax H3 视频生成服务」配置。视频服务使用独立 Token，不复用图像生成 API Key：
 
 | 配置项 | 说明 |
 |---|---|
@@ -165,6 +164,8 @@ MiniMax H3 FL2VA / Ref2VA
 | Download Path | 默认 `/api/v1/video/jobs/{job_id}/download` |
 | Default Workflow | `fl2va` 或 `ref2va` |
 | Timeout / Poll Interval | 请求超时和轮询间隔 |
+
+本仓库已提供网关起步实现：services/h3-gateway/app.py，依赖清单、.env.example 与操作说明位于同目录。它实现 Token 鉴权、任务记录、ComfyUI 提交/轮询、上传与 MP4 下载。部署时必须把工作流节点 ID/输入名替换成你导出的实际 API JSON 节点；.env.example 中的 ID 只是占位示例。当前实现为单实例单 worker 起步服务，尚未达到多租户生产级队列能力。
 
 建议网关接口：
 
@@ -228,7 +229,7 @@ MiniMax H3 FL2VA / Ref2VA
 6. 每次生成保存工作流版本、模型版本、提示词、负向提示词、seed、关键帧和输出视频。
 7. 对超过 15 秒的场景拆成多个镜头生成，再由后续时间线模块拼接；不要要求一个 H3 请求一次生成完整长场景。
 
-H3 能生成原生音频，但漫剧对白、角色配音、音色锁定、字幕与多轨混音仍应由独立的 TTS/音频后期模块负责，不要把原生环境音等同于完整配音系统。
+H3 能生成原生音频，但漫剧对白、角色配音、音色锁定、字幕与多轨混音仍应由独立的 TTS/音频后期模块负责，不要把原生环境音等同于完整配音系统。桌面端目前已具备视频任务提交、状态轮询、预览和下载入口；完整剪辑时间线仍属于后续模块。
 
 ## 8. 启动、验收与运维
 
@@ -263,7 +264,9 @@ ComfyUI 启动参数与具体 H3 节点版本绑定，按官方 H3 ComfyUI 教�
 - MiniMax H3 官方仓库：<https://github.com/MiniMax-AI/MiniMax-H3>
 - 官方模型：<https://huggingface.co/MiniMaxAI/MiniMax-H3>
 - 官方 H3 部署/工作流教程：<https://design.minimax.io/h3>
-- Comfy-Org H3 量化模型：<https://huggingface.co/Comfy-Org/MiniMax-H3>
-- 社区 AutoDL 单卡部署参考（硬件、目录、模型清单和校验流程）：<https://github.com/JuneYaooo/minimax-h3-autodl>
+- Comfy-Org H3 ComfyUI 权重：<https://huggingface.co/Comfy-Org/MiniMax-H3>
+- 官方 ComfyUI H3 教程：<https://docs.comfy.org/tutorials/video/minimax/minimax-h3>
+- H3 集成索引及显存量化参考：<https://github.com/MiniMax-AI/awesome-minimax-h3-integration>
+- 社区 AutoDL 部署参考：<https://github.com/JuneYaooo/minimax-h3-autodl>
 
 > 版本提示：H3、ComfyUI 节点和 CUDA 依赖仍在演进。本文锁定的是可复现部署策略，不应将示例版本号永久化；每次升级先复制环境、记录 commit 和模型 revision，再进行冒烟测试。
