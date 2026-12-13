@@ -504,6 +504,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
     finally:
         import shutil
         shutil.rmtree(work_dir, ignore_errors=True)
+        tasks.pop(f"render:{render_id}", None)
 
 
 @app.post("/api/v1/render/jobs", dependencies=[Depends(auth)])
