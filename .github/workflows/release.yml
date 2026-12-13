@@ -50,10 +50,51 @@ jobs:
           node-version: 22
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Generate application icon
+        working-directory: source
+        shell: bash
+        run: |
+          python - <<'PY'
+          import math, struct, zlib
+          from pathlib import Path
+          size = 512
+          rows = []
+          for y in range(size):
+              row = bytearray([0])
+              for x in range(size):
+                  # Deep-indigo canvas with a soft violet rounded tile.
+                  dx, dy = x - 256, y - 256
+                  if abs(dx) < 190 and abs(dy) < 190 and max(abs(dx), abs(dy)) < 190:
+                      r, g, b = 112, 88, 220
+                      glow = max(0.0, 1.0 - math.sqrt((dx+70)**2 + (dy+90)**2) / 420)
+                      r = min(255, int(r + 55*glow)); g = min(255, int(g + 45*glow)); b = min(255, int(b + 35*glow))
+                  else:
+                      r, g, b = 18, 18, 28
+                  # A monogram built from two diagonal strokes and a crossbar.
+                  def near_segment(px, py, x1, y1, x2, y2, width):
+                      vx, vy = x2-x1, y2-y1
+                      t = max(0.0, min(1.0, ((px-x1)*vx+(py-y1)*vy)/(vx*vx+vy*vy)))
+                      return math.hypot(px-(x1+t*vx), py-(y1+t*vy)) <= width
+                  mark = (near_segment(x,y,160,350,256,145,18) or
+                          near_segment(x,y,256,145,352,350,18) or
+                          near_segment(x,y,205,270,307,270,15))
+                  if mark: r,g,b = 250,247,255
+                  row.extend((r,g,b,255))
+              rows.append(bytes(row))
+          raw = b''.join(rows)
+          def chunk(kind, data):
+              return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind+data) & 0xffffffff)
+          png = b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('!2I5B', size,size,8,6,0,0,0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+          Path('app-icon.png').write_bytes(png)
+          Path('src-tauri/icons').mkdir(parents=True, exist_ok=True)
+          Path('src-tauri/icons/icon.png').write_bytes(png)
+          PY
       - name: Build desktop application
         working-directory: source
         run: |
           npm install
+          npm run tauri -- icon app-icon.png --output src-tauri/icons
+          cp app-icon.png src-tauri/icons/icon.png
           npm run tauri -- build
       - name: Upload installers
         uses: actions/upload-artifact@v4
