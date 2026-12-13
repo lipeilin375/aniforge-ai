@@ -61,7 +61,7 @@ export function bindImageStudio(project,state,helpers){
  $('#generateImage').addEventListener('click',async()=>{
   const raw=$('#imagePrompt').value.trim(),negative=$('#negativePrompt').value.trim(),count=Number($('#imageCount').value||1),size=$('#imageSize').value,idx=$('#imageBoard').value;
   if(!raw)return helpers.toast('请先填写画面提示词');
-  const board=idx===''?null:(project.storyboard||[])[Number(idx)],button=$('#generateImage'),status=$('#imageStatus');
+  const board=idx===''?null:(project.storyboard||[])[Number(idx)],button=$('#generateImage'),status=$('#imageStatus');settings.imageProvider=$('#imageProvider').value;localStorage.setItem('aniforge-settings',JSON.stringify(settings));
   const step=(name,msg)=>{document.querySelectorAll('[data-step]').forEach(x=>x.classList.toggle('active',x.dataset.step===name));status.textContent=msg;};
   button.disabled=true;button.textContent='✦ 正在执行流水线…';
   try{
