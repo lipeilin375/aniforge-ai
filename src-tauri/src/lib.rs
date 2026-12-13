@@ -12,7 +12,7 @@ struct Project {
     #[serde(default)] script: String,
     #[serde(default)] storyboard: serde_json::Value,
     #[serde(default)] assets: serde_json::Value,
-    #[serde(default)] generated_images: serde_json::Value,
+    #[serde(default, rename = "generatedImages", alias = "generated_images")] generated_images: serde_json::Value,
     #[serde(default)] updated_at: String,
 }
 struct AppDb(Mutex<Connection>);
