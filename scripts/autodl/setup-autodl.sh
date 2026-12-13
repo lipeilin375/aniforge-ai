@@ -51,6 +51,22 @@ if not torch.cuda.is_available():
 print("GPU:", torch.cuda.get_device_name(0))
 PY
 
+TORCH_CUDA_VERSION="$("$PYTHON_BIN" -c 'import torch; print(torch.version.cuda or "none")')"
+if [[ "$TORCH_CUDA_VERSION" != 13.* ]]; then
+  echo "The current ComfyUI NVIDIA runtime expects CUDA 13.0+ PyTorch. Detected torch CUDA: $TORCH_CUDA_VERSION"
+  echo "Installing the official CUDA 13.0 PyTorch wheels into the AutoDL base Python environment..."
+  "$PYTHON_BIN" -m pip install --upgrade torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu130
+fi
+"$PYTHON_BIN" - <<'PY'
+import torch
+print("Selected PyTorch:", torch.__version__)
+print("Selected Torch CUDA:", torch.version.cuda)
+if not torch.cuda.is_available():
+    raise SystemExit("CUDA is not available after installing the supported PyTorch runtime.")
+if not (torch.version.cuda or "").startswith("13."):
+    raise SystemExit("Current ComfyUI NVIDIA support expects PyTorch built with CUDA 13.0 or newer.")
+PY
+
 echo "[3/7] Preparing persistent data-disk directories..."
 mkdir -p "$DATA_DIR"/{cache/huggingface,cache/pip,cache/torch,input,output,workflows,deploy,logs,tmp,models/comfyui-models,audio-assets,renders}
 
@@ -68,7 +84,10 @@ if [[ ! -x "$COMFY_VENV/bin/python" ]]; then
   "$PYTHON_BIN" -m venv --system-site-packages "$COMFY_VENV"
 fi
 "$COMFY_VENV/bin/python" -m pip install --upgrade pip
-"$COMFY_VENV/bin/python" -m pip install -r "$COMFYUI_DIR/requirements.txt"
+# ComfyUI requirements.txt currently lists torch / torchvision / torchaudio.
+# Keep the already-validated CUDA 13 PyTorch from the AutoDL base environment.
+grep -Ev '^(torch|torchvision|torchaudio)([<=>~!;[:space:]]|$)' "$COMFYUI_DIR/requirements.txt" > "$DATA_DIR/deploy/comfyui-requirements-no-torch.txt"
+"$COMFY_VENV/bin/python" -m pip install -r "$DATA_DIR/deploy/comfyui-requirements-no-torch.txt"
 "$COMFY_VENV/bin/python" - <<'PY'
 import torch
 print("ComfyUI Python sees PyTorch", torch.__version__, "CUDA", torch.version.cuda)
