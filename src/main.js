@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import './styles.css';
 import { renderImageStudio, bindImageStudio } from './image-studio.js';
+import { renderVideoStudio, bindVideoStudio } from './video-studio.js';
 
 const $ = (s) => document.querySelector(s);
 const DEFAULT_PROMPTS = {
@@ -58,6 +59,7 @@ const defaults = {
   comfyHeaders:'{}',
   comfyWorkflow:'',
   comfySeed:123456789,
+  videoGatewayUrl:'', videoApiToken:'', videoSubmitPath:'/api/v1/video/jobs', videoJobPath:'/api/v1/video/jobs/{job_id}', videoCancelPath:'/api/v1/video/jobs/{job_id}/cancel', videoDownloadPath:'/api/v1/video/jobs/{job_id}/download', videoPollInterval:5000,
   enhanceImagePrompt:true,
   prompts:DEFAULT_PROMPTS
 };
@@ -86,7 +88,8 @@ function render() {
     <button class="nav-item ${state.tab==='script'?'active':''}" data-tab="script">▤　剧本工坊</button>
     <button class="nav-item ${state.tab==='storyboard'?'active':''}" data-tab="storyboard">▦　智能分镜</button>
     <button class="nav-item ${state.tab==='assets'?'active':''}" data-tab="assets">◇　角色与资产</button>
-    <button class="nav-item" data-tab="image">AI 图像工坊</button>
+    <button class="nav-item ${state.tab==='image'?'active':''}" data-tab="image">AI 图像工坊</button>
+    <button class="nav-item ${state.tab==='video'?'active':''}" data-tab="video">▶　视频工坊</button>
     <button class="nav-item ${state.tab==='settings'?'active':''}" data-tab="settings">⚙　模型设置</button>
     <div class="sidebar-bottom"><div class="status-dot"></div> 本地工作空间 <span>已就绪</span></div>
   </aside>
@@ -101,6 +104,7 @@ function render() {
 function view(p) {
   if (state.tab==='settings') return settingsView();
   if (state.tab==='image') return renderImageStudio(p,state,esc);
+  if (state.tab==='video') return renderVideoStudio(p);
   if (!p) return `<div class="empty-state"><div class="empty-icon">✦</div><h1>把脑海中的故事，变成一部漫剧</h1><p>从一个灵感开始，让 AI 协助你完成剧本、分镜与角色资产。</p><button class="primary" id="emptyCreate">创建第一个项目</button></div>`;
   if (state.tab==='overview') return `
     <div class="page-heading"><div><div class="eyebrow">CREATIVE STUDIO / 01</div><h1>创作总览</h1><p>欢迎回来，今天也让灵感落地。</p></div><button class="primary" id="quickScript">✦ AI 生成故事大纲</button></div>
@@ -140,7 +144,15 @@ function settingsView(){const v=state.settings;const prompts=v.prompts||DEFAULT_
 <label>ComfyUI API 工作流 JSON</label><textarea id="comfyWorkflow" class="workflow-json" placeholder="Save (API Format) 导出的 JSON；提示词节点使用 {{PROMPT}} 和 {{NEGATIVE_PROMPT}}，种子节点可使用 {{SEED}}。">${esc(v.comfyWorkflow||'')}</textarea>
 <label>固定基础种子（每次任务按镜头/批次递增）</label><input id="comfySeed" type="number" value="${esc(v.comfySeed??123456789)}">
 <div class="divider-line"></div>
-<h3>四、分阶段提示词模板</h3>
+<h3>四、MiniMax H3 视频生成服务</h3>
+<p class="notice">视频服务部署在 AutoDL，桌面端只连接经过 Token 鉴权的 FastAPI 网关。不要将 ComfyUI 8188 端口直接暴露到公网。</p>
+<label>AutoDL 视频网关 HTTPS 地址</label><input id="videoGatewayUrl" value="${esc(v.videoGatewayUrl||'')}" placeholder="https://video-gateway.example.com">
+<label>独立 API Token</label><input id="videoApiToken" type="password" value="${esc(v.videoApiToken||'')}">
+<div class="field-row"><div><label>创建任务路径</label><input id="videoSubmitPath" value="${esc(v.videoSubmitPath||'/api/v1/video/jobs')}"></div><div><label>任务状态路径（支持 {job_id}）</label><input id="videoJobPath" value="${esc(v.videoJobPath||'/api/v1/video/jobs/{job_id}')}"></div></div>
+<div class="field-row"><div><label>取消任务路径</label><input id="videoCancelPath" value="${esc(v.videoCancelPath||'/api/v1/video/jobs/{job_id}/cancel')}"></div><div><label>下载视频路径</label><input id="videoDownloadPath" value="${esc(v.videoDownloadPath||'/api/v1/video/jobs/{job_id}/download')}"></div></div>
+<label>任务进度轮询间隔（毫秒）</label><input id="videoPollInterval" type="number" min="2000" max="60000" step="1000" value="${esc(v.videoPollInterval||5000)}">
+<div class="divider-line"></div>
+<h3>五、分阶段提示词模板</h3>
 <p class="notice">以下模板会作为各阶段的 system prompt。修改后立即用于新任务，不影响已保存的历史内容。</p>
 <label>剧本创作系统提示词</label><textarea id="promptScript" class="prompt-template">${esc(prompts.script||DEFAULT_PROMPTS.script)}</textarea>
 <label>分镜拆解系统提示词</label><textarea id="promptStoryboard" class="prompt-template">${esc(prompts.storyboard||DEFAULT_PROMPTS.storyboard)}</textarea>
@@ -163,16 +175,17 @@ function bindView(){
   on('copyScript',()=>navigator.clipboard.writeText($('#scriptOutput').value).then(()=>toast('已复制')));
   on('generateBoards',async()=>{await aiGenerate('严格按系统分镜规范拆解以下剧本，覆盖关键动作、反应和情绪转折；每个镜头独立描述角色锚点与场景连续性。只返回合法 JSON 数组，不要 Markdown 围栏。每项必须包含 id,scene,time,shot,angle,camera,duration,visual,characters,action,expression,composition,lighting,color,mood,continuity,image_prompt,negative_prompt。不得增加原剧本不存在的事件。已有角色/场景/道具资产：'+JSON.stringify(p.assets||[])+'。剧本：'+$('#boardInput').value,'__boards',async v=>{try{const arr=JSON.parse(v.replace(/^\`\`\`json?/,'').replace(/\`\`\`$/,'').trim());p.storyboard=arr;await persist(p);render();}catch{toast('模型返回格式异常，请重试或调整提示词');}},'storyboard');});
   if(state.tab==='image'&&p) bindImageStudio(p,state,{persist,toast,render});
+  if(state.tab==='video'&&p) bindVideoStudio(p,state,{persist,toast,render});
   on('addAsset',async()=>{const name=prompt('资产名称');if(!name)return;const type=prompt('类型：角色 / 场景 / 道具','角色')||'角色';const description=prompt('外观与设定描述','')||'';p.assets=p.assets||[];p.assets.push({name,type,description});await persist(p);render();});
   document.querySelectorAll('[data-delete-asset]').forEach(b=>b.onclick=async()=>{p.assets.splice(Number(b.dataset.deleteAsset),1);await persist(p);render();});
-  on('saveSettings',()=>{try{const parseHeaders=id=>{const raw=$('#'+id).value.trim()||'{}';const obj=JSON.parse(raw);if(!obj||Array.isArray(obj)||typeof obj!=='object')throw new Error(id+' 必须是 JSON 对象');return raw;};state.settings={...state.settings,baseUrl:$('#baseUrl').value.trim(),chatPath:$('#chatPath').value.trim(),model:$('#model').value.trim(),apiKey:$('#apiKey').value.trim(),textHeaders:parseHeaders('textHeaders'),textTemperature:Number($('#textTemperature').value),imageBaseUrl:$('#imageBaseUrl').value.trim(),imagePath:$('#imagePath').value.trim(),imageModel:$('#imageModel').value.trim(),imageApiKey:$('#imageApiKey').value.trim(),imageHeaders:parseHeaders('imageHeaders'),imageResponseFormat:$('#imageResponseFormat').value,comfyUrl:$('#comfyUrl').value.trim(),comfyPromptPath:$('#comfyPromptPath').value.trim(),comfyHistoryPath:$('#comfyHistoryPath').value.trim(),comfyViewPath:$('#comfyViewPath').value.trim(),comfyHeaders:parseHeaders('comfyHeaders'),comfyWorkflow:$('#comfyWorkflow').value,comfySeed:Number($('#comfySeed').value),textTemperature:Number($('#textTemperature').value),enhanceImagePrompt:$('#enhanceImagePrompt').checked,prompts:{script:$('#promptScript').value,storyboard:$('#promptStoryboard').value,image:$('#promptImage').value}};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));toast('所有接口与提示词配置已保存');render();}catch(e){$('#settingsStatus').textContent='配置未保存：'+e.message;}});
+  on('saveSettings',()=>{try{const parseHeaders=id=>{const raw=$('#'+id).value.trim()||'{}';const obj=JSON.parse(raw);if(!obj||Array.isArray(obj)||typeof obj!=='object')throw new Error(id+' 必须是 JSON 对象');return raw;};state.settings={...state.settings,baseUrl:$('#baseUrl').value.trim(),chatPath:$('#chatPath').value.trim(),model:$('#model').value.trim(),apiKey:$('#apiKey').value.trim(),textHeaders:parseHeaders('textHeaders'),textTemperature:Number($('#textTemperature').value),imageBaseUrl:$('#imageBaseUrl').value.trim(),imagePath:$('#imagePath').value.trim(),imageModel:$('#imageModel').value.trim(),imageApiKey:$('#imageApiKey').value.trim(),imageHeaders:parseHeaders('imageHeaders'),imageResponseFormat:$('#imageResponseFormat').value,comfyUrl:$('#comfyUrl').value.trim(),comfyPromptPath:$('#comfyPromptPath').value.trim(),comfyHistoryPath:$('#comfyHistoryPath').value.trim(),comfyViewPath:$('#comfyViewPath').value.trim(),comfyHeaders:parseHeaders('comfyHeaders'),comfyWorkflow:$('#comfyWorkflow').value,comfySeed:Number($('#comfySeed').value),videoGatewayUrl:$('#videoGatewayUrl').value.trim(),videoApiToken:$('#videoApiToken').value.trim(),videoSubmitPath:$('#videoSubmitPath').value.trim(),videoJobPath:$('#videoJobPath').value.trim(),videoCancelPath:$('#videoCancelPath').value.trim(),videoDownloadPath:$('#videoDownloadPath').value.trim(),videoPollInterval:Number($('#videoPollInterval').value||5000),textTemperature:Number($('#textTemperature').value),enhanceImagePrompt:$('#enhanceImagePrompt').checked,prompts:{script:$('#promptScript').value,storyboard:$('#promptStoryboard').value,image:$('#promptImage').value}};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));toast('所有接口与提示词配置已保存');render();}catch(e){$('#settingsStatus').textContent='配置未保存：'+e.message;}});
   on('testModel',async()=>{await saveSettingsFromForm();await aiGenerate('请只回复：连接成功。','settingsStatus',null,'test');});
   on('resetPrompts',()=>{if(!confirm('恢复三个阶段的专业默认提示词？'))return;$('#promptScript').value=DEFAULT_PROMPTS.script;$('#promptStoryboard').value=DEFAULT_PROMPTS.storyboard;$('#promptImage').value=DEFAULT_PROMPTS.image;});
   on('testImageApi',async()=>{await saveSettingsFromForm();const status=$('#settingsStatus');status.textContent='正在检查图像接口…';try{const h=parseHeaders(state.settings.imageHeaders);const r=await fetch(joinUrl(state.settings.imageBaseUrl,state.settings.imagePath),{method:'POST',headers:{'Content-Type':'application/json',...((state.settings.imageApiKey||state.settings.apiKey)?{Authorization:'Bearer '+(state.settings.imageApiKey||state.settings.apiKey)}:{}),...h},body:JSON.stringify({model:state.settings.imageModel,prompt:'A simple clean studio test image',n:1,size:'1024x1024',...(state.settings.imageResponseFormat?{response_format:state.settings.imageResponseFormat}:{})})});const body=await r.text();if(!r.ok)throw new Error('HTTP '+r.status+' '+body.slice(0,400));status.textContent='图像接口请求成功。';}catch(e){status.textContent='图像接口测试失败：'+e.message;}});
 }
 function parseHeaders(raw){const v=JSON.parse(raw||'{}');if(!v||Array.isArray(v)||typeof v!=='object')throw new Error('自定义请求头必须是 JSON 对象');return v;}
 function joinUrl(base,path){return (base||'').replace(/\/$/,'')+'/'+(path||'').replace(/^\//,'');}
-async function saveSettingsFromForm(){const ids=['baseUrl','chatPath','model','apiKey','textHeaders','textTemperature','imageBaseUrl','imagePath','imageModel','imageApiKey','imageHeaders','imageResponseFormat','comfyUrl','comfyPromptPath','comfyHistoryPath','comfyViewPath','comfyHeaders','comfyWorkflow','comfySeed','enhanceImagePrompt','promptScript','promptStoryboard','promptImage'];if(!$('#baseUrl'))return;const raw=id=>$('#'+id)?.value??'';const parsed=id=>{parseHeaders(raw(id));return raw(id);};state.settings={...state.settings,baseUrl:raw('baseUrl').trim(),chatPath:raw('chatPath').trim(),model:raw('model').trim(),apiKey:raw('apiKey').trim(),textHeaders:parsed('textHeaders'),textTemperature:Number(raw('textTemperature')),imageBaseUrl:raw('imageBaseUrl').trim(),imagePath:raw('imagePath').trim(),imageModel:raw('imageModel').trim(),imageApiKey:raw('imageApiKey').trim(),imageHeaders:parsed('imageHeaders'),imageResponseFormat:raw('imageResponseFormat'),comfyUrl:raw('comfyUrl').trim(),comfyPromptPath:raw('comfyPromptPath').trim(),comfyHistoryPath:raw('comfyHistoryPath').trim(),comfyViewPath:raw('comfyViewPath').trim(),comfyHeaders:parsed('comfyHeaders'),comfyWorkflow:raw('comfyWorkflow'),comfySeed:Number(raw('comfySeed')),enhanceImagePrompt:$('#enhanceImagePrompt').checked,prompts:{script:raw('promptScript'),storyboard:raw('promptStoryboard'),image:raw('promptImage')}};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));}
+async function saveSettingsFromForm(){const ids=['baseUrl','chatPath','model','apiKey','textHeaders','textTemperature','imageBaseUrl','imagePath','imageModel','imageApiKey','imageHeaders','imageResponseFormat','comfyUrl','comfyPromptPath','comfyHistoryPath','comfyViewPath','comfyHeaders','comfyWorkflow','comfySeed','videoGatewayUrl','videoApiToken','videoSubmitPath','videoJobPath','videoCancelPath','videoDownloadPath','videoPollInterval','enhanceImagePrompt','promptScript','promptStoryboard','promptImage'];if(!$('#baseUrl'))return;const raw=id=>$('#'+id)?.value??'';const parsed=id=>{parseHeaders(raw(id));return raw(id);};state.settings={...state.settings,baseUrl:raw('baseUrl').trim(),chatPath:raw('chatPath').trim(),model:raw('model').trim(),apiKey:raw('apiKey').trim(),textHeaders:parsed('textHeaders'),textTemperature:Number(raw('textTemperature')),imageBaseUrl:raw('imageBaseUrl').trim(),imagePath:raw('imagePath').trim(),imageModel:raw('imageModel').trim(),imageApiKey:raw('imageApiKey').trim(),imageHeaders:parsed('imageHeaders'),imageResponseFormat:raw('imageResponseFormat'),comfyUrl:raw('comfyUrl').trim(),comfyPromptPath:raw('comfyPromptPath').trim(),comfyHistoryPath:raw('comfyHistoryPath').trim(),comfyViewPath:raw('comfyViewPath').trim(),comfyHeaders:parsed('comfyHeaders'),comfyWorkflow:raw('comfyWorkflow'),comfySeed:Number(raw('comfySeed')),videoGatewayUrl:raw('videoGatewayUrl').trim(),videoApiToken:raw('videoApiToken').trim(),videoSubmitPath:raw('videoSubmitPath').trim(),videoJobPath:raw('videoJobPath').trim(),videoCancelPath:raw('videoCancelPath').trim(),videoDownloadPath:raw('videoDownloadPath').trim(),videoPollInterval:Number(raw('videoPollInterval')||5000),enhanceImagePrompt:$('#enhanceImagePrompt').checked,prompts:{script:raw('promptScript'),storyboard:raw('promptStoryboard'),image:raw('promptImage')}};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));}
 async function aiGenerate(promptText,target,done,stage='script'){
   if(!state.settings.apiKey&&!Object.keys(parseHeaders(state.settings.textHeaders||'{}')).length){alert('请在设置页配置 API Key 或自定义认证请求头。');state.tab='settings';render();return;}
   const el=target==='__boards'?$('#generateBoards'):$('#'+target);const old=el?.textContent;if(el){el.disabled=true;el.textContent='✦ 正在生成…';}
