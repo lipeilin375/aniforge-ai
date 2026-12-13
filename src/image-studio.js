@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const join = (base,path) => (base||'').replace(/\/$/,'')+'/'+(path||'').replace(/^\//,'');
 function headers(raw){const h=JSON.parse(raw||'{}');if(!h||Array.isArray(h)||typeof h!=='object')throw new Error('请求头必须是 JSON 对象');return h;}
-function tokens(v,p,n,seed){if(typeof v==='string')return v.replaceAll('{{PROMPT}}',p).replaceAll('{{NEGATIVE_PROMPT}}',n).replaceAll('{{SEED}}',String(seed));if(Array.isArray(v))return v.map(x=>tokens(x,p,n,seed));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,tokens(x,p,n,seed)]));return v;}
+function tokens(v,p,n,seed){if(typeof v==='string'){if(v==='{{SEED}}')return Number(seed);return v.replaceAll('{{PROMPT}}',p).replaceAll('{{NEGATIVE_PROMPT}}',n).replaceAll('{{SEED}}',String(seed));}if(Array.isArray(v))return v.map(x=>tokens(x,p,n,seed));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,tokens(x,p,n,seed)]));return v;}
 function toData(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
 function parseJson(text){const clean=String(text||'').replace(/^\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`$/,'').trim();try{return JSON.parse(clean);}catch(e){const a=clean.indexOf('{'),b=clean.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(clean.slice(a,b+1));throw new Error('增强模型未返回合法 JSON');}}
 export function renderImageStudio(project,state,esc){
@@ -24,7 +24,7 @@ async function enhance(settings,raw,negative,board,assets){
  const system=(settings.prompts&&settings.prompts.image)||'你是专业动画美术指导和图像提示词工程师。输出完整、精确、可执行的图像提示词 JSON。';
  const user='将以下输入扩写为图像生成最终提示词。\n原始描述：'+raw+'\n用户负面提示词：'+negative+'\n分镜信息：'+JSON.stringify(board||{})+'\n角色和资产设定：'+JSON.stringify(assets||[])+'\n要求：角色外观、服装、发型、道具、场景、主体数量和空间关系保持一致；明确动作、表情、景别、机位、构图、前中后景、光线方向、色彩、材质、风格；排除文字水印与结构错误。只输出 JSON：{prompt,negative_prompt,continuity_lock,shot_plan}。prompt 必须完整独立，可直接送入图像模型。';
  const h=headers(settings.textHeaders);
- const r=await fetch(join(settings.baseUrl,settings.chatPath||'/chat/completions'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+settings.apiKey,...h},body:JSON.stringify({model:settings.model,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:Math.min(Number(settings.textTemperature||0.2),0.25),response_format:{type:'json_object'}})});
+ const r=await fetch(join(settings.baseUrl,settings.chatPath||'/chat/completions'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+settings.apiKey,...h},body:JSON.stringify({model:settings.model,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:Math.min(Number(settings.textTemperature||0.2),0.25)})});
  const data=await r.json();if(!r.ok)throw new Error(data.error&&data.error.message||'提示词增强 HTTP '+r.status);
  const out=parseJson(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content);
  if(!out.prompt)throw new Error('增强结果缺少 prompt 字段');
