@@ -74,17 +74,17 @@ export TMPDIR=/root/autodl-tmp/h3/tmp
 
 ### 4.1 安装 ComfyUI
 
-1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动和数据盘挂载。
+1. 从 AutoDL 控制台创建 GPU 实例，确认 GPU、驱动和数据盘挂载。
 2. 为了让保存的系统镜像包含 ComfyUI 代码和 Python 环境，将 ComfyUI 安装在系统盘（例如 `/opt/ComfyUI`），并使用 AutoDL 基础镜像自带的 PyTorch/CUDA 创建 `--system-site-packages` 虚拟环境。
 3. 将 `/opt/ComfyUI/models` 软链接到数据盘的 `/root/autodl-tmp/h3/models/comfyui-models`。不要把模型权重放进系统镜像。
 4. 推荐直接使用仓库的 [AutoDL 系统镜像制作指南](AUTODL-IMAGE-BUILD.md) 与 `scripts/autodl/setup-autodl.sh`，它会完成目录规划、环境安装和软链接准备。
-4. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
-5. 启动 ComfyUI 并只监听本机回环地址：
+5. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
+6. 启动 ComfyUI 并只监听本机回环地址：
    ```bash
    python main.py --listen 127.0.0.1 --port 8188
    ```
-6. 在 ComfyUI Template Library → Video → MiniMax H3 选择 T2V / I2V / R2V 模板，按提示下载对应模型。先跑通一个草稿视频，再导出 API Format JSON。
-7. 记录 ComfyUI commit、Python、PyTorch、CUDA、H3 权重版本和模板 JSON SHA-256。不要在可用环境上直接执行无版本约束的全量升级。
+7. 在 ComfyUI Template Library → Video → MiniMax H3 选择 T2V / I2V / R2V 模板，按提示下载对应模型。先跑通一个草稿视频，再导出 API Format JSON。
+8. 记录 ComfyUI commit、Python、PyTorch、CUDA、H3 权重版本和模板 JSON SHA-256。不要在可用环境上直接执行无版本约束的全量升级。
 
 硬件与环境检查：
 
@@ -142,13 +142,7 @@ ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3
 先检查源目录是否真实可访问：
 
 ```bash
-find /root/autodl-tmp /root -type f \( \
-  -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
-  -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' -o \
-  -name 'minimax_h3_video_vae_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_audio_vae_fp32.safetensors' \) 2>/dev/null
-```
+find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\\.safetensors|qwen3vl_.*\\.safetensors)$'```
 
 将找到的文件路径作为源文件，按下表链接到 ComfyUI：
 
