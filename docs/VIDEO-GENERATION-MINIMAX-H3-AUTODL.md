@@ -118,7 +118,7 @@ PY
 FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下载；官方模板使用 INT8 视频 VAE 与 FP32 音频 VAE。请优先使用模板推荐的配套文件，不要把旧版教程中的模型文件名直接套用到当前模型仓库。
 
 **AutoDL 选择建议：**
-- RTX 5090 32GB：优先采用 Comfy-Org 当前模板支持的量化组合。官方模型卡对支持 CUDA 13.0 的环境优先推荐 `int8_convrot`；不能使用时再考虑 `fp8_scaled` 或模板明确支持的更小量化版本，并启用 CPU offload。先用 0.4MP 草稿分辨率和短时长验收，再逐步提高到约 1MP。
+- RTX 5090 32GB：当前 ComfyUI 主线对 NVIDIA 20 系列及更新显卡要求 CUDA 13.0+ PyTorch；CUDA 版本是运行时要求，不能靠切换 FP8 权重绕过。环境满足后优先采用模板支持的 `int8_convrot`，再按显存和速度需求选择 `fp8_scaled` 或 `w6a8`，并启用 CPU offload。先用 0.4MP 草稿分辨率和短时长验收，再逐步提高到约 1MP。
 - 48GB / 80GB 显存：可减少 offload，允许更高分辨率或更宽松的推理设置。
 - 不要只按 Transformer 文件大小估算显存。Qwen3-VL 文本编码器、视频/音频 VAE、激活与工作区同样占用显存和系统内存。
 
