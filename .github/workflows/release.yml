@@ -84,7 +84,7 @@ jobs:
           raw = b''.join(rows)
           def chunk(kind, data):
               return struct.pack('!I', len(data)) + kind + data + struct.pack('!I', zlib.crc32(kind+data) & 0xffffffff)
-          png = b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('!2I5B', size,size,8,6,0,0,0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
+          png = bytes([137,80,78,71,13,10,26,10]) + chunk(b'IHDR', struct.pack('!2I5B', size,size,8,6,0,0,0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
           Path('app-icon.png').write_bytes(png)
           Path('src-tauri/icons').mkdir(parents=True, exist_ok=True)
           Path('src-tauri/icons/icon.png').write_bytes(png)
