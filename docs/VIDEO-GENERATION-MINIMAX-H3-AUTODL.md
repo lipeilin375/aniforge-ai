@@ -1,6 +1,6 @@
 # MiniMax H3 视频生成：AutoDL 部署方案
 
-> 状态：部署设计与操作手册。此文档定义 AniForge AI 的目标视频推理服务，不代表仓库已经包含可直接启动的 H3 服务端或桌面端视频生成 UI。
+> 状态：AutoDL 部署与集成手册。仓库已包含桌面端视频工坊和 FastAPI 网关起步代码，但不包含 AutoDL GPU 实例、H3 权重或已配置好的 ComfyUI 工作流。部署者仍需按实际模型与工作流完成配置和验收。
 >
 > 推荐路线：**AutoDL 单卡 RTX 5090 32GB（量化 + CPU offload）+ 最新 ComfyUI 原生 H3 节点 + MiniMax H3 ComfyUI 量化权重 + 本仓库 FastAPI 网关**。先用 T2VA/FL2VA 跑通，再按需启用 Ref2VA。预算充足时优先选择 48GB/80GB 显存实例，减少 offload。
 
