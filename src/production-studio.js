@@ -12,10 +12,11 @@ function inspect(project){
     const duration=Number(String(b.duration||'5').match(/[\d.]+/)?.[0]||5);
     const issues=[];
     if(!linked.length)issues.push('未关联角色 / 场景 / 道具');
-    if(linked.length&&!refs.length)issues.push('关联资产没有可用标准参考图');
+    if(linked.length&&missingRefs.length)issues.push('有 '+missingRefs.length+' 项关联资产缺少有效标准参考图');
     if(!b.image_prompt&&!b.visual)issues.push('缺少画面描述或图像提示词');
     if(!b.video_prompt&&!b.action)issues.push('缺少动作描述或视频提示词');
     if(duration<4||duration>15)issues.push('时长不在 H3 建议的 4–15 秒范围');
+    if(!Number.isInteger(duration))issues.push('H3 当前接口要求整数秒时长');
     return {board:b,index:i,linked,refs,missingRefs,latest,issues,duration};
   });
   const succeeded=rows.filter(r=>r.latest?.status==='succeeded').length;
