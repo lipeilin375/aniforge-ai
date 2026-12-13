@@ -158,10 +158,10 @@ function bindView(){
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.go;render();});
   on('saveLogline',async()=>{p.logline=$('#logline').value;await persist(p);toast('简介已保存');});
   on('quickScript',()=>{state.tab='script';render();});
-  on('generateScript',async()=>{p.idea=$('#idea').value;await aiGenerate('请根据以下创意创作一份适合 AI 漫剧制作的剧本，包含标题、故事梗概、角色表、分场剧本和对白。题材：'+$('#genre').value+'；篇幅：'+$('#length').value+。已有角色/场景/道具资产：'+JSON.stringify(p.assets||[])+'。创意：'+p.idea,'scriptOutput',async v=>{p.script=v;await persist(p);});});
+  on('generateScript',async()=>{p.idea=$('#idea').value;await aiGenerate('请根据以下创意创作一份适合 AI 漫剧制作的剧本，包含标题、故事梗概、角色表、分场剧本和对白。题材：'+$('#genre').value+'；篇幅：'+$('#length').value+'。已有角色/场景/道具资产：'+JSON.stringify(p.assets||[])+'。创意：'+p.idea,'scriptOutput',async v=>{p.script=v;await persist(p);});});
   on('saveScript',async()=>{p.script=$('#scriptOutput').value;await persist(p);toast('剧本已保存');});
   on('copyScript',()=>navigator.clipboard.writeText($('#scriptOutput').value).then(()=>toast('已复制')));
-  on('generateBoards',async()=>{await aiGenerate('将以下剧本拆解为分镜。只返回 JSON 数组，不要 Markdown 代码围栏。每项字段：title,shot,visual,camera,duration,prompt。至少生成 5 个镜头。剧本：'+$('#boardInput').value,'__boards',async v=>{try{const arr=JSON.parse(v.replace(/^\`\`\`json?/,'').replace(/\`\`\`$/,'').trim());p.storyboard=arr;await persist(p);render();}catch{toast('模型返回格式异常，请重试或调整提示词');}},'storyboard');});
+  on('generateBoards',async()=>{await aiGenerate('严格按系统分镜规范拆解以下剧本，覆盖关键动作、反应和情绪转折；每个镜头独立描述角色锚点与场景连续性。只返回合法 JSON 数组，不要 Markdown 围栏。每项必须包含 id,scene,time,shot,angle,camera,duration,visual,characters,action,expression,composition,lighting,color,mood,continuity,image_prompt,negative_prompt。不得增加原剧本不存在的事件。已有角色/场景/道具资产：'+JSON.stringify(p.assets||[])+'。剧本：'+$('#boardInput').value,'__boards',async v=>{try{const arr=JSON.parse(v.replace(/^\`\`\`json?/,'').replace(/\`\`\`$/,'').trim());p.storyboard=arr;await persist(p);render();}catch{toast('模型返回格式异常，请重试或调整提示词');}},'storyboard');});
   if(state.tab==='image'&&p) bindImageStudio(p,state,{persist,toast,render});
   on('addAsset',async()=>{const name=prompt('资产名称');if(!name)return;const type=prompt('类型：角色 / 场景 / 道具','角色')||'角色';const description=prompt('外观与设定描述','')||'';p.assets=p.assets||[];p.assets.push({name,type,description});await persist(p);render();});
   document.querySelectorAll('[data-delete-asset]').forEach(b=>b.onclick=async()=>{p.assets.splice(Number(b.dataset.deleteAsset),1);await persist(p);render();});
