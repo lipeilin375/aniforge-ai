@@ -107,9 +107,19 @@ def get_job(job_id: str) -> sqlite3.Row | None:
         return conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
 
 
-def set_path(root: dict, path: list[str], value: Any) -> None:
-    if len(path) != 2:
-        raise ValueError("Workflow input map path must contain [node_id, input_name]")
+def set_path(root: dict, path: Any, value: Any) -> None:
+    # A simple [node_id, input_name] path assigns one value. A list of paths
+    # distributes a list of uploaded reference filenames across several Load* nodes.
+    if isinstance(path, list) and path and isinstance(path[0], list):
+        if not isinstance(value, list):
+            raise ValueError("Multi-node workflow mapping requires a list value")
+        if len(value) > len(path):
+            raise ValueError("More uploaded references than mapped workflow inputs")
+        for target, item in zip(path, value):
+            set_path(root, target, item)
+        return
+    if not isinstance(path, list) or len(path) != 2:
+        raise ValueError("Workflow input map path must be [node_id, input_name] or a list of such paths")
     node_id, input_name = path
     if node_id not in root or "inputs" not in root[node_id] or input_name not in root[node_id]["inputs"]:
         raise ValueError(f"Workflow node input not found: {node_id}.{input_name}")
