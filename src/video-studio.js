@@ -38,7 +38,7 @@ export function bindVideoStudio(project, state, helpers) {
   if (!project) return;
   const settings = state.settings, mode = $('#videoWorkflow');
   const toggleMode = () => { const ref = mode.value === 'ref2va'; $('#fl2vaInputs').hidden = ref; $('#ref2vaInputs').hidden = !ref; };
-  mode.addEventListener('change', toggleMode); toggleMode();
+  mode.addEventListener('change', () => { toggleMode(); lastPromptInfo=null; $('#videoFinalPrompt').value=''; $('#videoFinalNegative').value=''; }); toggleMode();
   const getBoard = () => { const value = $('#videoBoard').value; return value === '' ? null : (project.storyboard || [])[Number(value)]; };
   let lastPromptInfo = null;
   const fillBoard = () => {
@@ -58,7 +58,8 @@ export function bindVideoStudio(project, state, helpers) {
     } catch(error) { $('#videoStudioStatus').textContent='提示词增强失败：'+error.message; }
     finally {button.disabled=false;button.textContent='✦ 增强提示词预览';}
   });
-  $('#videoBoard').addEventListener('change', () => { if ($('#videoBoard').value !== '') fillBoard(); });
+  $('#videoBoard').addEventListener('change', () => { if ($('#videoBoard').value !== '') fillBoard(); else { lastPromptInfo=null; $('#videoFinalPrompt').value=''; $('#videoFinalNegative').value=''; } });
+  ['videoDuration','videoRatio'].forEach(id=>$('#'+id).addEventListener('change',()=>{lastPromptInfo=null;$('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';}));
   $('#videoPrompt').addEventListener('input',()=>{lastPromptInfo=null;$('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';});
   $('#videoNegative').addEventListener('input',()=>{lastPromptInfo=null;$('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';});
   function parseModelJson(value) {
