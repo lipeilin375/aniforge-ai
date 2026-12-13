@@ -40,12 +40,24 @@ export function bindVideoStudio(project, state, helpers) {
   const toggleMode = () => { const ref = mode.value === 'ref2va'; $('#fl2vaInputs').hidden = ref; $('#ref2vaInputs').hidden = !ref; };
   mode.addEventListener('change', toggleMode); toggleMode();
   const getBoard = () => { const value = $('#videoBoard').value; return value === '' ? null : (project.storyboard || [])[Number(value)]; };
+  let lastPromptInfo = null;
   const fillBoard = () => {
     const board = getBoard(); if (!board) return helpers.toast('请先选择一个分镜');
     $('#videoPrompt').value = board.video_prompt || [board.visual,board.action,board.expression,board.camera,board.composition,board.lighting,board.continuity].filter(Boolean).join('；');
     $('#videoNegative').value = board.video_negative_prompt || board.negative_prompt || 'flicker, jitter, identity drift, deformed anatomy, extra limbs, inconsistent costume, text, watermark';
+    $('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';lastPromptInfo=null;
   };
   $('#fillVideoFromBoard').addEventListener('click', fillBoard);
+  $('#previewVideoPrompt').addEventListener('click', async () => {
+    const raw=$('#videoPrompt').value.trim();if(raw.length<3)return helpers.toast('请先填写具体的视频提示词');
+    const button=$('#previewVideoPrompt');button.disabled=true;button.textContent='正在增强…';
+    try {
+      lastPromptInfo=await enhanceVideoPrompt(raw,$('#videoNegative').value.trim(),getBoard(),Number($('#videoDuration').value),$('#videoRatio').value);
+      $('#videoFinalPrompt').value=lastPromptInfo.prompt;$('#videoFinalNegative').value=lastPromptInfo.negative_prompt||'';
+      $('#videoStudioStatus').textContent='提示词增强完成。检查最终提示词后，再提交生成任务。';
+    } catch(error) { $('#videoStudioStatus').textContent='提示词增强失败：'+error.message; }
+    finally {button.disabled=false;button.textContent='✦ 增强提示词预览';}
+  });
   $('#videoBoard').addEventListener('change', () => { if ($('#videoBoard').value !== '') fillBoard(); });
   function parseModelJson(value) {
     const cleaned=String(value||'').replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
@@ -105,7 +117,7 @@ export function bindVideoStudio(project, state, helpers) {
   }
   async function download(jobId) {
     const job=(project.videoJobs||[]).find(j=>j.job_id===jobId); if(!job)return;
-    try { const response=await request(apiPath(settings.videoDownloadPath || '/api/v1/video/jobs/{job_id}/download',jobId)); const url=URL.createObjectURL(await response.blob()); const a=document.createElement('a');a.href=url;a.download=(job.title||'aniforge-video')+'-'+jobId.slice(0,8)+'.mp4';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000); }
+    try { const response=await request(apiPath(settings.videoDownloadPath || '/api/v1/video/jobs/{job_id}/download',jobId)); const url=URL.createObjectURL(await response.blob()); const a=document.createElement('a');a.href=url;a.download=(job.title||'aniforge-video')+'-'+jobId.slice(0,8)+'.'+((job.video?.filename||'mp4').split('.').pop()||'mp4');a.click();setTimeout(()=>URL.revokeObjectURL(url),30000); }
     catch(error){helpers.toast(error.message);}
   }
   function bindJobButtons() {
@@ -122,13 +134,16 @@ export function bindVideoStudio(project, state, helpers) {
     const rawPrompt=$('#videoPrompt').value.trim(); if(rawPrompt.length<3)return helpers.toast('请先填写具体的视频提示词');
     if(!settings.videoGatewayUrl||!settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
     const workflow=mode.value,board=getBoard(),button=$('#submitVideoJob'),status=$('#videoStudioStatus');
-    let prompt=rawPrompt, negative=$('#videoNegative').value.trim(), promptInfo={};
+    let prompt=rawPrompt, negative=$('#videoNegative').value.trim(), promptInfo=lastPromptInfo||{};
     button.disabled=true;button.textContent='正在提交…';status.textContent='正在准备视频任务…';
     try {
-      status.textContent='步骤 1/3：正在锁定角色外观、动作节拍、运镜与音频方向…';
-      promptInfo=await enhanceVideoPrompt(rawPrompt,negative,board,Number($('#videoDuration').value),$('#videoRatio').value);
-      prompt=$('#videoFinalPrompt').value=promptInfo.prompt;
-      negative=$('#videoFinalNegative').value=promptInfo.negative_prompt||negative;
+      if(!$('#videoFinalPrompt').value.trim()) {
+        status.textContent='步骤 1/3：正在锁定角色外观、动作节拍、运镜与音频方向…';
+        promptInfo=await enhanceVideoPrompt(rawPrompt,negative,board,Number($('#videoDuration').value),$('#videoRatio').value);
+        $('#videoFinalPrompt').value=promptInfo.prompt;$('#videoFinalNegative').value=promptInfo.negative_prompt||negative;
+      }
+      prompt=$('#videoFinalPrompt').value.trim();
+      negative=$('#videoFinalNegative').value.trim()||negative;
       const requestData={workflow,prompt,negative_prompt:negative,duration_seconds:Number($('#videoDuration').value),aspect_ratio:$('#videoRatio').value,seed:Number($('#videoSeed').value),project_id:project.id,storyboard_id:board?.id|| (board?String((project.storyboard||[]).indexOf(board)+1):'')};
       const form=new FormData();form.append('request_json',JSON.stringify(requestData));
       const add=(field,file)=>{if(file)form.append(field,file);};
@@ -143,12 +158,11 @@ export function bindVideoStudio(project, state, helpers) {
       status.textContent='任务已提交：'+created.job_id+'。正在等待 AutoDL GPU。';
       const list=$('#videoJobList');if(list){list.innerHTML=project.videoJobs.slice().reverse().map(jobCard).join('');bindJobButtons();}
       await pollJob(job);const updated=$('#videoJobList');if(updated){updated.innerHTML=project.videoJobs.slice().reverse().map(jobCard).join('');bindJobButtons();}
+      if(['queued','running'].includes(job.status))setTimeout(tick,interval);
     } catch(error){status.textContent='任务提交失败：'+error.message;}
     finally{button.disabled=false;button.textContent='✦ 提交 H3 生成任务';}
   });
   const interval=Math.max(2000,Number(settings.videoPollInterval||5000));
-  if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status))){
-    const tick=async()=>{await refreshJobs();if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);};
-    setTimeout(tick,interval);
-  }
+  const tick=async()=>{await refreshJobs();if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);};
+  if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);
 }
