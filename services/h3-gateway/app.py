@@ -136,6 +136,9 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                     "seed": payload.seed if payload.seed >= 0 else int(uuid.uuid4().int % 2147483647),
                     "duration_seconds": payload.duration_seconds,
                     "aspect_ratio": payload.aspect_ratio,
+                    "width": {"16:9": 1365, "9:16": 768, "1:1": 768, "4:3": 1024, "3:4": 768}[payload.aspect_ratio],
+                    "height": {"16:9": 768, "9:16": 1365, "1:1": 768, "4:3": 768, "3:4": 1024}[payload.aspect_ratio],
+                    "duration_frames": 17 * round((payload.duration_seconds * 24 - 5) / 17) + 5,
                 }
                 if first_frame:
                     values["first_frame"] = await upload_to_comfy(first_frame, client)
@@ -153,6 +156,8 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                         value = values[key]
                         if key in {"first_frame", "last_frame"} and isinstance(value, dict):
                             value = value.get("name", "")
+                        elif key in {"reference_images", "reference_videos", "reference_audios"}:
+                            value = [item.get("name", "") for item in value]
                         set_path(workflow, path, value)
 
                 update_job(job_id, stage="submitting", progress=8)
