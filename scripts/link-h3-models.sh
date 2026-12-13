@@ -46,7 +46,7 @@ link_model minimax_h3_audio_vae_fp32.safetensors vae || failed=1
 
 echo
 echo "Resolved H3 model links:"
-find -L "$COMFYUI_DIR/models" -type l -print 2>/dev/null || true
+find "$COMFYUI_DIR/models" -type l -print 2>/dev/null || true
 if [[ "$failed" -ne 0 ]]; then
   echo "One or more model files were missing or could not be linked. No existing target was overwritten." >&2
   exit 1
