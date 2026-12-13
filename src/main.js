@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import './styles.css';
 import { renderImageStudio, bindImageStudio } from './image-studio.js';
 import { renderVideoStudio, bindVideoStudio } from './video-studio.js';
+import { renderTimelineStudio, bindTimelineStudio } from './timeline-studio.js';
 
 const $ = (s) => document.querySelector(s);
 const DEFAULT_PROMPTS = {
@@ -91,6 +92,7 @@ function render() {
     <button class="nav-item ${state.tab==='assets'?'active':''}" data-tab="assets">◇　角色与资产</button>
     <button class="nav-item ${state.tab==='image'?'active':''}" data-tab="image">AI 图像工坊</button>
     <button class="nav-item ${state.tab==='video'?'active':''}" data-tab="video">▶　视频工坊</button>
+    <button class="nav-item ${state.tab==='timeline'?'active':''}" data-tab="timeline">▤　剪辑时间线</button>
     <button class="nav-item ${state.tab==='settings'?'active':''}" data-tab="settings">⚙　模型设置</button>
     <div class="sidebar-bottom"><div class="status-dot"></div> 本地工作空间 <span>已就绪</span></div>
   </aside>
@@ -106,6 +108,7 @@ function view(p) {
   if (state.tab==='settings') return settingsView();
   if (state.tab==='image') return renderImageStudio(p,state,esc);
   if (state.tab==='video') return renderVideoStudio(p);
+  if (state.tab==='timeline') return renderTimelineStudio(p);
   if (!p) return `<div class="empty-state"><div class="empty-icon">✦</div><h1>把脑海中的故事，变成一部漫剧</h1><p>从一个灵感开始，让 AI 协助你完成剧本、分镜与角色资产。</p><button class="primary" id="emptyCreate">创建第一个项目</button></div>`;
   if (state.tab==='overview') return `
     <div class="page-heading"><div><div class="eyebrow">CREATIVE STUDIO / 01</div><h1>创作总览</h1><p>欢迎回来，今天也让灵感落地。</p></div><button class="primary" id="quickScript">✦ AI 生成故事大纲</button></div>
@@ -166,7 +169,7 @@ function settingsView(){const v=state.settings;const prompts=v.prompts||DEFAULT_
 <div id="settingsStatus" class="status-message"></div>
 <p class="notice">API Key 和自定义请求头保存在当前设备。云端生成会向所配置的服务发送提示词和图片请求。ComfyUI 固定种子只在工作流实际使用 {{SEED}} 时生效。</p>
 </div>`}
-async function createProject(){const title=prompt('给你的漫剧起个名字：','未命名漫剧');if(!title)return;const p={id:crypto.randomUUID(),title,logline:'',idea:'',script:'',storyboard:[],assets:[],generatedImages:[],videoJobs:[],generatedVideos:[],updated_at:new Date().toLocaleString()};state.projects.unshift(p);state.current=p.id;await persist(p);render();}
+async function createProject(){const title=prompt('给你的漫剧起个名字：','未命名漫剧');if(!title)return;const p={id:crypto.randomUUID(),title,logline:'',idea:'',script:'',storyboard:[],assets:[],generatedImages:[],videoJobs:[],generatedVideos:[],timeline:{clips:[],subtitles:[]},updated_at:new Date().toLocaleString()};state.projects.unshift(p);state.current=p.id;await persist(p);render();}
 function bindView(){
   const p=activeProject();
   const on=(id,fn)=>{const e=$('#'+id);if(e)e.onclick=fn;};
@@ -180,6 +183,7 @@ function bindView(){
   on('generateBoards',async()=>{await aiGenerate('严格按系统分镜规范拆解以下剧本，覆盖关键动作、反应和情绪转折；每个镜头独立描述角色锚点与场景连续性。只返回合法 JSON 数组，不要 Markdown 围栏。每项必须包含 id,scene,time,shot,angle,camera,duration,visual,characters,action,expression,composition,lighting,color,mood,continuity,image_prompt,negative_prompt。不得增加原剧本不存在的事件。已有角色/场景/道具资产：'+JSON.stringify(p.assets||[])+'。剧本：'+$('#boardInput').value,'__boards',async v=>{try{const arr=JSON.parse(v.replace(/^\`\`\`json?/,'').replace(/\`\`\`$/,'').trim());p.storyboard=arr;await persist(p);render();}catch{toast('模型返回格式异常，请重试或调整提示词');}},'storyboard');});
   if(state.tab==='image'&&p) bindImageStudio(p,state,{persist,toast,render});
   if(state.tab==='video'&&p) bindVideoStudio(p,state,{persist,toast,render});
+  if(state.tab==='timeline'&&p) bindTimelineStudio(p,state,{persist,toast,render});
   on('addAsset',async()=>{const name=prompt('资产名称');if(!name)return;const type=prompt('类型：角色 / 场景 / 道具','角色')||'角色';const description=prompt('外观与设定描述','')||'';p.assets=p.assets||[];p.assets.push({name,type,description});await persist(p);render();});
   document.querySelectorAll('[data-delete-asset]').forEach(b=>b.onclick=async()=>{p.assets.splice(Number(b.dataset.deleteAsset),1);await persist(p);render();});
   on('saveSettings',()=>{try{const parseHeaders=id=>{const raw=$('#'+id).value.trim()||'{}';const obj=JSON.parse(raw);if(!obj||Array.isArray(obj)||typeof obj!=='object')throw new Error(id+' 必须是 JSON 对象');return raw;};state.settings={...state.settings,baseUrl:$('#baseUrl').value.trim(),chatPath:$('#chatPath').value.trim(),model:$('#model').value.trim(),apiKey:$('#apiKey').value.trim(),textHeaders:parseHeaders('textHeaders'),textTemperature:Number($('#textTemperature').value),imageBaseUrl:$('#imageBaseUrl').value.trim(),imagePath:$('#imagePath').value.trim(),imageModel:$('#imageModel').value.trim(),imageApiKey:$('#imageApiKey').value.trim(),imageHeaders:parseHeaders('imageHeaders'),imageResponseFormat:$('#imageResponseFormat').value,comfyUrl:$('#comfyUrl').value.trim(),comfyPromptPath:$('#comfyPromptPath').value.trim(),comfyHistoryPath:$('#comfyHistoryPath').value.trim(),comfyViewPath:$('#comfyViewPath').value.trim(),comfyHeaders:parseHeaders('comfyHeaders'),comfyWorkflow:$('#comfyWorkflow').value,comfySeed:Number($('#comfySeed').value),videoGatewayUrl:$('#videoGatewayUrl').value.trim(),videoApiToken:$('#videoApiToken').value.trim(),videoHealthPath:$('#videoHealthPath').value.trim(),videoSubmitPath:$('#videoSubmitPath').value.trim(),videoJobPath:$('#videoJobPath').value.trim(),videoCancelPath:$('#videoCancelPath').value.trim(),videoDownloadPath:$('#videoDownloadPath').value.trim(),videoPollInterval:Number($('#videoPollInterval').value||5000),textTemperature:Number($('#textTemperature').value),enhanceImagePrompt:$('#enhanceImagePrompt').checked,prompts:{script:$('#promptScript').value,storyboard:$('#promptStoryboard').value,image:$('#promptImage').value,video:$('#promptVideo').value},enhanceVideoPrompt:$('#enhanceVideoPrompt').checked};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));toast('所有接口与提示词配置已保存');render();}catch(e){$('#settingsStatus').textContent='配置未保存：'+e.message;}});
