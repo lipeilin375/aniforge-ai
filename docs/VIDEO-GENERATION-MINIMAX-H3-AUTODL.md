@@ -145,12 +145,12 @@ FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下
 先检查源目录是否真实可访问：
 
 ```bash
-find /root/autodl-tmp /root -type f \\( \
+find /root/autodl-tmp /root -type f \( \
   -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
   -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
   -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' -o \
   -name 'minimax_h3_video_vae_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_audio_vae_fp32.safetensors' \\) 2>/dev/null
+  -name 'minimax_h3_audio_vae_fp32.safetensors' \) 2>/dev/null
 ```
 
 将找到的文件路径作为源文件，按下表链接到 ComfyUI：
@@ -163,19 +163,14 @@ find /root/autodl-tmp /root -type f \\( \
 | `minimax_h3_video_vae_int8_convrot.safetensors` | `models/vae/` |
 | `minimax_h3_audio_vae_fp32.safetensors` | `models/vae/` |
 
-示例（请把源路径替换成 find 找到的实际路径）：
+推荐使用仓库脚本，它会在指定目录中递归查找文件、验证可读性，并且**不会覆盖已有模型文件**：
 
 ```bash
-COMFY=/root/autodl-tmp/ComfyUI
-SOURCE=/root/autodl-tmp/shared-models/MiniMax-H3
-mkdir -p "$COMFY/models/diffusion_models" "$COMFY/models/text_encoders" "$COMFY/models/vae"
-ln -sfn "$SOURCE/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors" "$COMFY/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
-ln -sfn "$SOURCE/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors" "$COMFY/models/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
-ln -sfn "$SOURCE/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors" "$COMFY/models/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
-ln -sfn "$SOURCE/vae/minimax_h3_video_vae_int8_convrot.safetensors" "$COMFY/models/vae/minimax_h3_video_vae_int8_convrot.safetensors"
-ln -sfn "$SOURCE/vae/minimax_h3_audio_vae_fp32.safetensors" "$COMFY/models/vae/minimax_h3_audio_vae_fp32.safetensors"
-find -L "$COMFY/models" -type l -print
+cd /root/autodl-tmp/aniforge-ai
+bash scripts/link-h3-models.sh /path/to/existing/model/files /root/autodl-tmp/ComfyUI
 ```
+
+第一个参数是模型现存位置（可为 AutoDL 已挂载的数据目录或已下载的模型缓存目录），第二个参数是 ComfyUI 根目录。脚本会创建模型类别目录并逐个建立软链接。缺少文件时会明确报告，不会自动下载或复制模型。
 
 **重要限制：**
 - 软链接只有在目标文件已经存在、当前实例有读取权限且挂载路径在 ComfyUI 运行环境内可见时才有效。
