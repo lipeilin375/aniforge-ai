@@ -40,6 +40,7 @@ export function bindVideoStudio(project, state, helpers) {
   const toggleMode = () => { const ref = mode.value === 'ref2va'; $('#fl2vaInputs').hidden = ref; $('#ref2vaInputs').hidden = !ref; };
   mode.addEventListener('change', () => { toggleMode(); lastPromptInfo=null; $('#videoFinalPrompt').value=''; $('#videoFinalNegative').value=''; }); toggleMode();
   const getBoard = () => { const value = $('#videoBoard').value; return value === '' ? null : (project.storyboard || [])[Number(value)]; };
+  const assetsForBoard = board => board&&Array.isArray(board.asset_ids)?(project.assets||[]).filter(a=>board.asset_ids.includes(a.id)):(project.assets||[]);
   let lastPromptInfo = null;
   const fillBoard = () => {
     const board = getBoard(); if (!board) return helpers.toast('请先选择一个分镜');
@@ -74,7 +75,7 @@ export function bindVideoStudio(project, state, helpers) {
     const custom=JSON.parse(settings.textHeaders||'{}');
     if(!settings.apiKey&&!Object.keys(custom).length)throw new Error('视频提示词增强需要文本模型接口，请配置 API Key 或关闭视频自动增强');
     const system=(settings.prompts&&settings.prompts.video)||'你是专业视频提示词工程师。输出合法 JSON，包含 prompt、negative_prompt、continuity_lock、action_timeline、camera_plan、audio_direction。';
-    const user='请将用户分镜转换成适合 MiniMax H3 的完整视频生成提示词。\n原始提示词：'+raw+'\n用户负面提示词：'+negative+'\n时长：'+duration+' 秒；比例：'+ratio+'\n分镜：'+JSON.stringify(board||{})+'\n项目角色、场景、道具资产：'+JSON.stringify(project.assets||[])+'\n要求：锁定角色身份和服装，动作节拍符合时长，摄影机运动单一明确，保持空间与光照连续；不要擅自增加角色或剧情；输出 JSON：prompt,negative_prompt,continuity_lock,action_timeline,camera_plan,audio_direction。';
+    const user='请将用户分镜转换成适合 MiniMax H3 的完整视频生成提示词。\n原始提示词：'+raw+'\n用户负面提示词：'+negative+'\n时长：'+duration+' 秒；比例：'+ratio+'\n分镜：'+JSON.stringify(board||{})+'\n项目角色、场景、道具资产：'+JSON.stringify(assetsForBoard(board))+'\n要求：锁定角色身份和服装，动作节拍符合时长，摄影机运动单一明确，保持空间与光照连续；不要擅自增加角色或剧情；输出 JSON：prompt,negative_prompt,continuity_lock,action_timeline,camera_plan,audio_direction。';
     const response=await fetch(join(settings.baseUrl,settings.chatPath||'/chat/completions'),{
       method:'POST',
       headers:{'Content-Type':'application/json',...(settings.apiKey?{Authorization:'Bearer '+settings.apiKey}:{}),...custom},
@@ -188,11 +189,23 @@ export function bindVideoStudio(project, state, helpers) {
           const ratio=board.aspect_ratio||'16:9';
           const negative=board.video_negative_prompt||board.negative_prompt||'flicker, jitter, identity drift, deformed anatomy, extra limbs, text, watermark';
           const info=await enhanceVideoPrompt(raw,negative,board,duration,ratio);
-          const requestData={workflow:'fl2va',prompt:info.prompt,negative_prompt:info.negative_prompt||negative,duration_seconds:duration,aspect_ratio:ratio,seed:-1,project_id:project.id,storyboard_id:String(board.id||index+1)};
+          const linkedAssets=assetsForBoard(board),referenceImages=[];
+          for(const asset of linkedAssets){
+            if(!asset.reference_image_id)continue;
+            const image=(project.generatedImages||[]).find(item=>item.id===asset.reference_image_id);
+            if(!image?.src)continue;
+            const imageResponse=await fetch(image.src);
+            if(!imageResponse.ok)throw new Error('无法读取资产「'+asset.name+'」的参考图');
+            const blob=await imageResponse.blob();
+            referenceImages.push({file:new File([blob],(asset.name||'asset').replace(/[^a-z0-9_-]/gi,'_')+'.'+((blob.type.split('/')[1]||'png').replace('jpeg','jpg')),{type:blob.type||'image/png'}),asset});
+          }
+          const workflow=referenceImages.length?'ref2va':'fl2va';
+          const requestData={workflow,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,duration_seconds:duration,aspect_ratio:ratio,seed:-1,project_id:project.id,storyboard_id:String(board.id||index+1)};
           const form=new FormData();form.append('request_json',JSON.stringify(requestData));
+          referenceImages.forEach(item=>form.append('reference_images',item.file));
           const response=await request(settings.videoSubmitPath||'/api/v1/video/jobs',{method:'POST',body:form});
           const created=await response.json();
-          const job={...created,title:'镜头 '+String(index+1).padStart(2,'0')+' · '+(board.title||board.scene||''),storyboard_id:String(board.id||index+1),storyboard_index:index,duration_seconds:duration,aspect_ratio:ratio,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,continuity_lock:info.continuity_lock||'',action_timeline:info.action_timeline||'',camera_plan:info.camera_plan||'',audio_direction:info.audio_direction||'',workflow:'fl2va',progress:0,stage:'queued'};
+          const job={...created,title:'镜头 '+String(index+1).padStart(2,'0')+' · '+(board.title||board.scene||''),storyboard_id:String(board.id||index+1),storyboard_index:index,duration_seconds:duration,aspect_ratio:ratio,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,continuity_lock:info.continuity_lock||'',action_timeline:info.action_timeline||'',camera_plan:info.camera_plan||'',audio_direction:info.audio_direction||'',workflow,reference_asset_ids:linkedAssets.filter(a=>a.reference_image_id).map(a=>a.id),progress:0,stage:'queued'};
           project.videoJobs=project.videoJobs||[];project.videoJobs.push(job);await persistJobs();succeeded++;
           status.textContent='已提交 '+succeeded+'/'+pending.length+'，失败 '+failed+'；当前镜头 '+(index+1)+' 已进入队列。';
         }catch(error){failed++;status.textContent='镜头 '+(index+1)+' 提交失败：'+error.message+'。继续处理后续分镜…';}
