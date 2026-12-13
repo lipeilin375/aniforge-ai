@@ -185,7 +185,7 @@ MiniMax H3 FL2VA / Ref2VA
 
 | 配置项 | 说明 |
 |---|---|
-| Provider | `AutoDL MiniMax H3` / `ComfyUI Direct (仅开发调试)` / 后续云端 API |
+| Provider | AutoDL MiniMax H3 Gateway（当前实现） |
 | Gateway URL | FastAPI 网关 HTTPS 地址 |
 | API Token | AniForge 到网关的独立令牌 |
 | Submit Path | 默认 `/api/v1/video/jobs` |
@@ -193,7 +193,7 @@ MiniMax H3 FL2VA / Ref2VA
 | Cancel Path | 默认 `/api/v1/video/jobs/{job_id}/cancel` |
 | Download Path | 默认 `/api/v1/video/jobs/{job_id}/download` |
 | Default Workflow | `fl2va` 或 `ref2va` |
-| Timeout / Poll Interval | 请求超时和轮询间隔 |
+| Poll Interval | 任务状态轮询间隔 |
 
 本仓库已提供网关起步实现：services/h3-gateway/app.py，依赖清单、.env.example 与操作说明位于同目录。它实现 Token 鉴权、任务记录、ComfyUI 提交/轮询、上传与 MP4 下载。部署时必须把工作流节点 ID/输入名替换成你导出的实际 API JSON 节点；.env.example 中的 ID 只是占位示例。当前实现为单实例单 worker 起步服务，尚未达到多租户生产级队列能力。
 
