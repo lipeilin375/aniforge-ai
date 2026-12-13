@@ -111,7 +111,7 @@ npm run tauri -- build
 
 桌面端已包含视频工坊，支持 FL2VA/Ref2VA 任务提交、提示词增强、任务轮询、预览和下载。仓库同时提供 FastAPI 网关起步服务：`services/h3-gateway/`。AutoDL 侧需要自行部署 ComfyUI H3 模型、导出对应 API 工作流，并按实际节点 ID 配置 H3_INPUT_MAP。推荐 RTX 5090 32GB 量化/offload 起步，预算充足时使用更大显存实例。
 
-详细硬件规划、模型准备、安装步骤、网关配置、API 契约、网络安全、验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。网关的部署与安全注意事项见 [H3 Gateway README](services/h3-gateway/README.md)。
+详细硬件规划、模型准备、网关配置、API 契约、网络安全与验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。首次安装和保存 AutoDL 系统镜像请看 [AutoDL 系统镜像制作指南](docs/AUTODL-IMAGE-BUILD.md)。网关的部署与安全注意事项见 [H3 Gateway README](services/h3-gateway/README.md)。
 
 注意：仓库提供的是网关起步实现，不包含 AutoDL 实例或模型权重。ComfyUI 工作流节点 ID 必须按你的实际 API JSON 修改；当前剪辑时间线支持镜头编排、源视频入点与片段时长调整、逐镜预览、字幕管理、JSON/SRT 导出，并可通过 AutoDL 网关的 FFmpeg 异步渲染接口生成 MP4。H3 本地 Base 工作流以 768p 为基线，官方 2K 流程还需托管增强服务。
 
