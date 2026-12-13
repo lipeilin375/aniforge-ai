@@ -365,7 +365,7 @@ class RenderClip(BaseModel):
 
 
 class RenderAudioTrack(BaseModel):
-    asset_id: str = Field(min_length=8, max_length=128)
+    asset_id: str = Field(min_length=32, max_length=32, pattern="^[a-f0-9]{32}$")
     start: float = Field(default=0, ge=0)
     source_in: float = Field(default=0, ge=0)
     duration: float = Field(gt=0, le=1800)
@@ -517,7 +517,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
         concat_file.write_text("".join(f"file '{path.as_posix()}'\\n" for path in normalized), encoding="utf-8")
         merged = work_dir / "merged.mp4"
         await run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(merged)])
-        audio_tracks = [track for track in payload.audio_tracks if track.duration > 0 and track.volume > 0]
+        audio_tracks = [track for track in payload.audio_tracks if track.duration > 0 and track.volume > 0 and track.start < total_duration]
         audio_ready = merged
         if audio_tracks:
             update_render(render_id, stage="mixing_audio", progress=84)
