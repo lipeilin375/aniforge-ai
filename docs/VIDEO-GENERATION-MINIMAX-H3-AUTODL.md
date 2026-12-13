@@ -68,30 +68,16 @@ export TORCH_HOME=/root/autodl-tmp/h3/cache/torch
 export TMPDIR=/root/autodl-tmp/h3/tmp
 ```
 
-不要把约 60GiB 的模型下载到系统盘。AutoDL 环境镜像通常不等于数据盘备份，需分别保存环境镜像和数据盘/模型文件。
+不要把约 60GiB 的模型下载到系统盘。建议将 ComfyUI 代码与 Python 环境安装到系统盘，将模型、缓存、工作流、任务数据库和输出放在数据盘。AutoDL 保存的系统镜像不包含数据盘内容；完整的可复用部署流程见 [AutoDL 系统镜像制作指南](AUTODL-IMAGE-BUILD.md)。
 
 ## 4. 安装与模型准备
 
 ### 4.1 安装 ComfyUI
 
-1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动、数据盘挂载。
-2. 在数据盘创建 ComfyUI 目录并拉取官方仓库：
-   ```bash
-   cd /root/autodl-tmp
-   git clone https://github.com/Comfy-Org/ComfyUI.git
-   cd ComfyUI
-   python -m venv --system-site-packages .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
-   使用 AutoDL 镜像自带 PyTorch/CUDA 环境时，先确认 venv 能识别 torch 与 CUDA；不要在不匹配的情况下盲目升级 PyTorch。
-3. 将 ComfyUI 模型目录放到数据盘：
-   ```bash
-   mkdir -p /root/autodl-tmp/h3/models
-   mv models /root/autodl-tmp/h3/models/comfyui-models
-   ln -s /root/autodl-tmp/h3/models/comfyui-models models
-   ```
-   如果 models 目录原本不存在，先创建空目录再按需配置 ComfyUI 的模型路径。
+1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动和数据盘挂载。
+2. 为了让保存的系统镜像包含 ComfyUI 代码和 Python 环境，将 ComfyUI 安装在系统盘（例如 `/opt/ComfyUI`），并使用 AutoDL 基础镜像自带的 PyTorch/CUDA 创建 `--system-site-packages` 虚拟环境。
+3. 将 `/opt/ComfyUI/models` 软链接到数据盘的 `/root/autodl-tmp/h3/models/comfyui-models`。不要把模型权重放进系统镜像。
+4. 推荐直接使用仓库的 [AutoDL 系统镜像制作指南](AUTODL-IMAGE-BUILD.md) 与 `scripts/autodl/setup-autodl.sh`，它会完成目录规划、环境安装和软链接准备。
 4. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
 5. 启动 ComfyUI 并只监听本机回环地址：
    ```bash
