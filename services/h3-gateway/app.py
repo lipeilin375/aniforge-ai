@@ -344,3 +344,206 @@ async def cancel_job(job_id: str) -> dict:
         update_job(job_id, status="cancelled", stage="cancelled", error="Cancelled by user")
         return {"job_id": job_id, "status": "cancelled"}
     raise HTTPException(409, "Job is already running; ComfyUI interruption is global and is not triggered to avoid cancelling other users' jobs")
+
+# ---------------------------------------------------------------------------
+# FFmpeg timeline rendering
+# ---------------------------------------------------------------------------
+
+RENDER_DIR = DATA_DIR / "renders"
+MAX_RENDER_CLIPS = max(1, int(os.getenv("MAX_RENDER_CLIPS", "80")))
+MAX_RENDER_SECONDS = max(60, int(os.getenv("MAX_RENDER_SECONDS", "1800")))
+FFMPEG_BIN = os.getenv("FFMPEG_BIN", "ffmpeg")
+FFPROBE_BIN = os.getenv("FFPROBE_BIN", "ffprobe")
+
+
+class RenderClip(BaseModel):
+    job_id: str = Field(min_length=8, max_length=128)
+    in_point: float = Field(default=0, ge=0)
+    out_point: float = Field(gt=0)
+
+
+class RenderSubtitle(BaseModel):
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class RenderRequest(BaseModel):
+    clips: list[RenderClip] = Field(min_length=1, max_length=MAX_RENDER_CLIPS)
+    subtitles: list[RenderSubtitle] = Field(default=[], max_length=2000)
+    aspect_ratio: str = Field(default="9:16", pattern="^(16:9|9:16|1:1|4:3|3:4)$")
+    fps: int = Field(default=24, ge=12, le=60)
+    burn_subtitles: bool = False
+
+
+def init_render_db() -> None:
+    with db() as conn:
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS render_jobs (
+            render_id TEXT PRIMARY KEY, status TEXT NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+            stage TEXT NOT NULL DEFAULT 'queued', request_json TEXT NOT NULL,
+            output_path TEXT, output_name TEXT, error TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        )
+        """)
+        conn.execute(
+            "UPDATE render_jobs SET status='failed',stage='gateway_restarted',error='Gateway restarted while rendering',updated_at=? WHERE status IN ('queued','running')",
+            (utcnow(),),
+        )
+
+
+@app.on_event("startup")
+async def startup_render_db() -> None:
+    init_render_db()
+
+
+def update_render(render_id: str, **values: Any) -> None:
+    allowed = {"status", "progress", "stage", "output_path", "output_name", "error"}
+    fields = {k: v for k, v in values.items() if k in allowed}
+    if not fields:
+        return
+    fields["updated_at"] = utcnow()
+    assignments = ", ".join(f"{key}=?" for key in fields)
+    with db() as conn:
+        conn.execute(f"UPDATE render_jobs SET {assignments} WHERE render_id=?", (*fields.values(), render_id))
+
+
+def get_render(render_id: str) -> sqlite3.Row | None:
+    with db() as conn:
+        return conn.execute("SELECT * FROM render_jobs WHERE render_id=?", (render_id,)).fetchone()
+
+
+def srt_timestamp(seconds: float) -> str:
+    millis = max(0, round(seconds * 1000))
+    hours, millis = divmod(millis, 3_600_000)
+    minutes, millis = divmod(millis, 60_000)
+    secs, millis = divmod(millis, 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+
+
+async def run_ffmpeg(args: list[str], timeout: int = 7200) -> None:
+    try:
+        process = await asyncio.create_subprocess_exec(
+            FFMPEG_BIN, "-hide_banner", "-loglevel", "error", "-y", *args,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+    except FileNotFoundError as exc:
+        raise RuntimeError("FFmpeg is not installed. Install it on the AutoDL gateway host and ensure FFMPEG_BIN is on PATH.") from exc
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        raise TimeoutError("FFmpeg render timed out")
+    if process.returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace")[-4000:]
+        raise RuntimeError(f"FFmpeg failed ({process.returncode}): {detail}")
+
+
+async def process_render(render_id: str, payload: RenderRequest) -> None:
+    work_dir = RENDER_DIR / render_id
+    try:
+        update_render(render_id, status="running", stage="validating", progress=2)
+        if not await asyncio.to_thread(lambda: __import__("shutil").which(FFMPEG_BIN) is not None):
+            raise RuntimeError(f"FFmpeg executable not found: {FFMPEG_BIN}")
+        RENDER_DIR.mkdir(parents=True, exist_ok=True)
+        work_dir.mkdir(parents=True, exist_ok=True)
+        sources: list[Path] = []
+        durations: list[float] = []
+        for clip in payload.clips:
+            row = get_job(clip.job_id)
+            if not row or row["status"] != "succeeded" or not row["video_path"]:
+                raise RuntimeError(f"Source video job is not complete: {clip.job_id}")
+            source = Path(row["video_path"]).resolve()
+            if OUTPUT_DIR.resolve() not in source.parents or not source.is_file():
+                raise RuntimeError(f"Source video file is missing: {clip.job_id}")
+            duration = clip.out_point - clip.in_point
+            if duration <= 0:
+                raise RuntimeError("Each clip out_point must be greater than in_point")
+            sources.append(source)
+            durations.append(duration)
+        total_duration = sum(durations)
+        if total_duration > MAX_RENDER_SECONDS:
+            raise RuntimeError(f"Timeline exceeds MAX_RENDER_SECONDS ({MAX_RENDER_SECONDS})")
+        dimensions = {
+            "16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080),
+            "4:3": (1440, 1080), "3:4": (1080, 1440),
+        }
+        width, height = dimensions[payload.aspect_ratio]
+        normalized: list[Path] = []
+        for index, (clip, source, duration) in enumerate(zip(payload.clips, sources, durations)):
+            update_render(render_id, stage=f"normalizing_{index + 1}_of_{len(sources)}", progress=5 + int(65 * index / len(sources)))
+            target = work_dir / f"clip-{index:03d}.mp4"
+            await run_ffmpeg([
+                "-ss", str(clip.in_point), "-i", str(source), "-t", str(duration),
+                "-map", "0:v:0", "-vf",
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={payload.fps},format=yuv420p",
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-movflags", "+faststart", str(target),
+            ])
+            normalized.append(target)
+        update_render(render_id, stage="concatenating", progress=75)
+        concat_file = work_dir / "concat.txt"
+        concat_file.write_text("".join(f"file '{path.as_posix()}'\\n" for path in normalized), encoding="utf-8")
+        merged = work_dir / "merged.mp4"
+        await run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(merged)])
+        output = RENDER_DIR / f"{render_id}.mp4"
+        valid_subtitles = [s for s in payload.subtitles if s.end > s.start and s.text.strip()]
+        if valid_subtitles:
+            update_render(render_id, stage="muxing_subtitles", progress=90)
+            srt = work_dir / "subtitles.srt"
+            srt.write_text("\n\n".join(
+                f"{index}\\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\\n{item.text.replace(chr(13), '').strip()}"
+                for index, item in enumerate(valid_subtitles, 1)
+            ) + "\n", encoding="utf-8")
+            await run_ffmpeg(["-i", str(merged), "-i", str(srt), "-map", "0:v:0", "-map", "1:0", "-c:v", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=chi", "-movflags", "+faststart", str(output)])
+        else:
+            merged.replace(output)
+        update_render(render_id, status="succeeded", stage="complete", progress=100, output_path=str(output), output_name=f"aniforge-{render_id[:8]}.mp4")
+    except Exception as exc:
+        update_render(render_id, status="failed", stage="failed", error=str(exc)[:3000])
+    finally:
+        import shutil
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+@app.post("/api/v1/render/jobs", dependencies=[Depends(auth)])
+async def create_render_job(payload: RenderRequest) -> dict:
+    if not payload.clips:
+        raise HTTPException(422, "At least one clip is required")
+    if not await asyncio.to_thread(lambda: __import__("shutil").which(FFMPEG_BIN) is not None):
+        raise HTTPException(503, "FFmpeg is not installed on the gateway host")
+    duration = sum(clip.out_point - clip.in_point for clip in payload.clips)
+    if any(clip.out_point <= clip.in_point for clip in payload.clips) or duration > MAX_RENDER_SECONDS:
+        raise HTTPException(422, "Invalid clip trim range or timeline duration limit exceeded")
+    render_id = uuid.uuid4().hex
+    now = utcnow()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO render_jobs(render_id,status,progress,stage,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+            (render_id, "queued", 0, "queued", payload.model_dump_json(), now, now),
+        )
+    task = asyncio.create_task(process_render(render_id, payload))
+    tasks[f"render:{render_id}"] = task
+    return {"render_id": render_id, "status": "queued", "created_at": now}
+
+
+@app.get("/api/v1/render/jobs/{render_id}", dependencies=[Depends(auth)])
+async def render_status(render_id: str) -> dict:
+    row = get_render(render_id)
+    if not row:
+        raise HTTPException(404, "Render job not found")
+    output = None
+    if row["status"] == "succeeded":
+        output = {"filename": row["output_name"], "download_url": f"/api/v1/render/jobs/{render_id}/download"}
+    return {"render_id": row["render_id"], "status": row["status"], "progress": row["progress"], "stage": row["stage"], "error": row["error"], "output": output, "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+
+@app.get("/api/v1/render/jobs/{render_id}/download", dependencies=[Depends(auth)])
+async def download_render(render_id: str):
+    row = get_render(render_id)
+    if not row or row["status"] != "succeeded" or not row["output_path"]:
+        raise HTTPException(404, "Rendered video is not ready")
+    path = Path(row["output_path"]).resolve()
+    if RENDER_DIR.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "Rendered output file not found")
+    return FileResponse(path, media_type="video/mp4", filename=row["output_name"] or path.name)
