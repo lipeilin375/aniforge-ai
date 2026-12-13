@@ -95,8 +95,8 @@ npm run tauri -- build
 
 详细硬件规划、模型准备、安装步骤、网关配置、API 契约、网络安全、验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。网关的部署与安全注意事项见 [H3 Gateway README](services/h3-gateway/README.md)。
 
-注意：仓库提供的是网关起步实现，不包含 AutoDL 实例或模型权重。ComfyUI 工作流节点 ID 必须按你的实际 API JSON 修改；当前剪辑时间线支持镜头编排、逐镜预览、字幕管理与 JSON/SRT 导出，自动配音、多轨混音、转场特效和最终 MP4 拼接渲染仍待接入 FFmpeg 与音频工作流。H3 本地 Base 工作流以 768p 为基线，官方 2K 流程还需托管增强服务。
+注意：仓库提供的是网关起步实现，不包含 AutoDL 实例或模型权重。ComfyUI 工作流节点 ID 必须按你的实际 API JSON 修改；当前剪辑时间线支持镜头编排、源视频入点与片段时长调整、逐镜预览、字幕管理、JSON/SRT 导出，并可通过 AutoDL 网关的 FFmpeg 异步渲染接口生成 MP4。H3 本地 Base 工作流以 768p 为基线，官方 2K 流程还需托管增强服务。
 
 ## 当前边界
 
-本阶段已覆盖文本模型、分镜模型、云端图像 API、ComfyUI 图像生成，以及 MiniMax H3 视频任务工坊与网关起步服务。AutoDL 实例部署、具体 H3 模型权重和 ComfyUI 工作流需要使用者自行配置并验收；自动配音、多轨音频混合、转场特效、字幕烧录和最终音视频混合仍属于后续开发范围。
+本阶段已覆盖文本模型、分镜模型、云端图像 API、ComfyUI 图像生成，以及 MiniMax H3 视频任务工坊与网关起步服务。AutoDL 实例部署、具体 H3 模型权重和 ComfyUI 工作流需要使用者自行配置并验收；自动配音、多轨音频混合、转场特效、字幕烧录和最终音视频混合仍属于后续开发范围。当前 MP4 渲染会统一画幅与帧率后拼接，并将字幕封装为可开关的软字幕轨道。
