@@ -23,9 +23,9 @@ export function renderVideoStudio(project) {
   '<div class="video-workspace"><section class="editor-card video-create"><div class="video-section-title"><b>创建视频任务</b><small>通过 AutoDL 网关调用 ComfyUI H3 工作流</small></div>' +
   '<div class="field-row"><div><label>生成模式</label><select id="videoWorkflow"><option value="fl2va">FL2VA · 文本 / 首尾帧</option><option value="ref2va">Ref2VA · 多模态参考</option></select></div><div><label>关联分镜</label><select id="videoBoard"><option value="">不关联分镜</option>' + boardOptions(project) + '</select></div></div>' +
   '<label>视频动作与镜头提示词</label><textarea id="videoPrompt" class="large-text" placeholder="描述镜头主体、动作节拍、场景、镜头运动、情绪与结尾状态。"></textarea>' +
-  '<label>负面提示词</label><textarea id="videoNegative" class="negative-prompt" placeholder="避免角色变形、肢体错误、闪烁、镜头跳变等……"></textarea>
-<label>增强后的最终视频提示词（自动生成，可手动修改）</label><textarea id="videoFinalPrompt" class="large-text final-prompt" placeholder="提交前自动生成详细视频提示词"></textarea>
-<label>最终负面提示词</label><textarea id="videoFinalNegative" class="negative-prompt"></textarea>' +
+  '<label>负面提示词</label><textarea id="videoNegative" class="negative-prompt" placeholder="避免角色变形、肢体错误、闪烁、镜头跳变等……"></textarea>' +
+  '<label>增强后的最终视频提示词（自动生成，可手动修改）</label><textarea id="videoFinalPrompt" class="large-text final-prompt" placeholder="提交前自动生成详细视频提示词"></textarea>' +
+  '<label>最终负面提示词</label><textarea id="videoFinalNegative" class="negative-prompt"></textarea>' +
   '<div class="field-row"><div><label>时长</label><select id="videoDuration">' + [4,5,6,8,10,12,15].map(n => '<option value="' + n + '"' + (n === 5 ? ' selected' : '') + '>' + n + ' 秒</option>').join('') + '</select></div><div><label>画面比例</label><select id="videoRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option></select></div></div>' +
   '<div class="field-row"><div><label>随机种子（-1 为随机）</label><input id="videoSeed" type="number" value="-1" min="-1"></div><div><label>生成说明</label><div class="video-hint">H3 单段建议 4–15 秒。长场景拆成多个分镜。</div></div></div><div class="divider-line"></div>' +
   '<div id="fl2vaInputs"><label>首帧图片（可选）</label><input id="videoFirstFrame" type="file" accept="image/png,image/jpeg,image/webp"><label>尾帧图片（可选）</label><input id="videoLastFrame" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
