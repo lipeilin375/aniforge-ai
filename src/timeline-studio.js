@@ -33,7 +33,8 @@ export function bindTimelineStudio(project,state,helpers){
   document.querySelectorAll('[data-clip-up]').forEach(b=>b.onclick=async()=>{const i=Number(b.dataset.clipUp);if(i>0){[t.clips[i-1],t.clips[i]]=[t.clips[i],t.clips[i-1]];await save();draw();}});
   document.querySelectorAll('[data-clip-down]').forEach(b=>b.onclick=async()=>{const i=Number(b.dataset.clipDown);if(i<t.clips.length-1){[t.clips[i+1],t.clips[i]]=[t.clips[i],t.clips[i+1]];await save();draw();}});
   document.querySelectorAll('[data-clip-remove]').forEach(b=>b.onclick=async()=>{t.clips.splice(Number(b.dataset.clipRemove),1);await save();draw();});
-  document.querySelectorAll('[data-clip-in]').forEach(e=>e.onchange=async()=>{const c=t.clips[Number(e.dataset.clipIn)],n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('入点不能小于 0');c.in_point=n;await save();});\n  document.querySelectorAll('[data-clip-title]').forEach(e=>e.onchange=async()=>{t.clips[Number(e.dataset.clipTitle)].title=e.value.trim();await save();});
+  document.querySelectorAll('[data-clip-in]').forEach(e=>e.onchange=async()=>{const c=t.clips[Number(e.dataset.clipIn)],n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('入点不能小于 0');c.in_point=n;await save();});
+  document.querySelectorAll('[data-clip-title]').forEach(e=>e.onchange=async()=>{t.clips[Number(e.dataset.clipTitle)].title=e.value.trim();await save();});
   document.querySelectorAll('[data-clip-duration]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<=0)return helpers.toast('时长必须大于 0');t.clips[Number(e.dataset.clipDuration)].duration=Math.min(300,n);await save();summary();});
   document.querySelectorAll('[data-sub-start]').forEach(e=>e.onchange=async()=>{t.subtitles[Number(e.dataset.subStart)].start=num(e.value);await save();});
   document.querySelectorAll('[data-sub-end]').forEach(e=>e.onchange=async()=>{t.subtitles[Number(e.dataset.subEnd)].end=num(e.value);await save();});
