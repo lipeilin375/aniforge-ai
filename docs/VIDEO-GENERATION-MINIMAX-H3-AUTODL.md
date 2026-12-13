@@ -142,7 +142,7 @@ ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3
 先检查源目录是否真实可访问：
 
 ```bash
-find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\\.safetensors|qwen3vl_.*\\.safetensors)$'```
+find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\.safetensors|qwen3vl_.*\.safetensors)$'```
 
 将找到的文件路径作为源文件，按下表链接到 ComfyUI：
 
