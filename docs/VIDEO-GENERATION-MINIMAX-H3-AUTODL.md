@@ -147,7 +147,7 @@ FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下
 
 ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3_i2v.json、video_minimax_h3_r2v.json，以及 API 模板 api_minimax_h3_t2v.json、api_minimax_h3_r2v.json、api_minimax_h3_flf2v.json。建议先从官方模板导出 API JSON，再按网关配置映射节点 ID。
 
-将工作流中正向提示词、负向提示词、seed、首帧/尾帧/参考素材、时长和分辨率输入节点设为可由 API 覆盖的参数。H3 时长按 24 FPS 的 17k+5 帧网格向上取整；例如模板默认 5 秒会输出 124 帧。宽高建议使用 32 的倍数，16:9 的约 1MP 设置为 1344×768。不要使用普通 UI workflow JSON 代替 API JSON。
+将工作流中正向提示词、负向提示词、seed、首帧/尾帧/参考素材、时长和分辨率输入节点设为可由 API 覆盖的参数。对于多张参考图/多段参考音视频，H3_INPUT_MAP 可配置为多个 [node_id, input_name] 路径，由网关将上传文件依次分配到对应节点。H3 时长按 24 FPS 的 17k+5 帧网格向上取整；例如模板默认 5 秒会输出 124 帧。宽高建议使用 32 的倍数，16:9 的约 1MP 设置为 1344×768。不要使用普通 UI workflow JSON 代替 API JSON。
 
 ## 5. 网络与安全：不要直接暴露 ComfyUI
 
