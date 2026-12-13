@@ -20,12 +20,12 @@ ComfyUI 的 `models` 目录会软链接到数据盘。这样保存系统镜像�
 
 ## 2. AutoDL 实例规格
 
-推荐从 AutoDL 官方 PyTorch 镜像开始，优先选择 Python 3.12 / PyTorch 2.8 / CUDA 12.8 或更新的适配镜像，并确认 GPU 型号与驱动满足所选 H3 量化模型要求。
+推荐从 AutoDL 官方 PyTorch 镜像开始，选择 Python 3.12 或 3.13，并确认 GPU 驱动支持 CUDA 13.0。当前 ComfyUI 主线要求 NVIDIA 20 系列及更新显卡使用 CUDA 13.0 或更新的 PyTorch；初始化脚本会检查已有版本，并在低于 CUDA 13.0 时通过 PyTorch 官方 cu130 wheel 源升级基础 Python 环境。
 
 - GPU：RTX 5090 32GB 可作为量化 + CPU offload 起点；预算充足时优先 48GB / 80GB 显存。
-- 系统盘：建议至少 30GB，ComfyUI、Python 环境和 AniForge 网关安装在系统盘。
+- 系统盘：建议至少 50GB，ComfyUI、Python 环境和 AniForge 网关安装在系统盘；若需在基础环境升级 CUDA 13 PyTorch，预留更多空间。
 - 数据盘：建议 200–500GB，存放模型、缓存、工作流、输入输出和数据库。
-- 模型精度：Comfy-Org 模型卡对支持 CUDA 13.0 的环境优先推荐 `int8_convrot`；不能使用时再考虑 `fp8_scaled` 或工作流明确支持的 `w6a8`。不要把某一量化版本的工作流和另一精度文件混用。
+- 模型精度：在 CUDA 13.0+ 的环境优先采用 Comfy-Org 当前模板支持的 `int8_convrot`；显存受限时可考虑 `fp8_scaled` 或工作流明确支持的 `w6a8`。不要把某一量化版本的工作流和另一精度文件混用。
 - 先以短时长、低分辨率完成推理验证，再逐步提高分辨率。32GB 显存并不代表可以将全部模型组件同时常驻显存。
 
 Comfy-Org H3 权重包括 FL2VA / Ref2VA diffusion model、Qwen3-VL text encoder、video VAE 和 audio VAE。只准备当前需要的组件；若需要角色参考视频功能，则同时准备 FL2VA 与 Ref2VA 两套 diffusion 权重。
@@ -57,7 +57,7 @@ bash scripts/autodl/setup-autodl.sh
 COMFYUI_REF=master bash scripts/autodl/setup-autodl.sh
 ```
 
-脚本使用 `--system-site-packages` 创建虚拟环境，目的是复用 AutoDL 基础镜像自带的 PyTorch。若基础镜像本身没有可用的 CUDA PyTorch，脚本会停止，不会盲目安装一个可能与驱动不兼容的版本。
+脚本会检查 AutoDL 基础镜像的 PyTorch/CUDA；若 CUDA 低于 13.0，会尝试从 PyTorch 官方 cu130 wheel 源升级基础 Python 环境，然后再创建 `--system-site-packages` venv 复用这套 PyTorch。此步骤会下载数 GB 的运行库并修改基础 Python 环境；若驱动不支持 CUDA 13.0，安装或 CUDA 验证会失败，应换用兼容的 AutoDL GPU 镜像 / 驱动，而不是继续运行 H3。
 
 ## 4. 复用已存在的 MiniMax H3 权重
 
