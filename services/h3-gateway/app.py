@@ -463,6 +463,19 @@ def srt_timestamp(seconds: float) -> str:
     return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
 
 
+def ffconcat_manifest(paths: list[Path]) -> str:
+    # These paths are generated inside a UUID-scoped render directory.
+    return "".join(f"file '{path.as_posix()}'\n" for path in paths)
+
+
+def build_srt(subtitles: list[RenderSubtitle]) -> str:
+    blocks = []
+    for index, item in enumerate(subtitles, 1):
+        text = item.text.replace(chr(13), "").strip()
+        blocks.append(f"{index}\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\n{text}")
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
 async def run_ffmpeg(args: list[str], timeout: int = 7200) -> None:
     try:
         process = await asyncio.create_subprocess_exec(
@@ -525,7 +538,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
             normalized.append(target)
         update_render(render_id, stage="concatenating", progress=75)
         concat_file = work_dir / "concat.txt"
-        concat_file.write_text("".join(f"file '{path.as_posix()}'\n" for path in normalized), encoding="utf-8")
+        concat_file.write_text(ffconcat_manifest(normalized), encoding="utf-8")
         merged = work_dir / "merged.mp4"
         await run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(merged)])
         audio_tracks = [track for track in payload.audio_tracks if track.duration > 0 and track.volume > 0 and track.start < total_duration]
@@ -591,10 +604,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
         if valid_subtitles:
             update_render(render_id, stage="muxing_subtitles", progress=90)
             srt = work_dir / "subtitles.srt"
-            srt.write_text("\n\n".join(
-                f"{index}\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\n{item.text.replace(chr(13), '').strip()}"
-                for index, item in enumerate(valid_subtitles, 1)
-            ) + "\n", encoding="utf-8")
+            srt.write_text(build_srt(valid_subtitles), encoding="utf-8")
             await run_ffmpeg(["-i", str(audio_ready), "-i", str(srt), "-map", "0:v:0", "-map", "0:a?", "-map", "1:0", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=chi", "-movflags", "+faststart", str(output)])
         else:
             audio_ready.replace(output)
