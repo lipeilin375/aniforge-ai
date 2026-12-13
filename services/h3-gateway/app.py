@@ -177,6 +177,9 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                     values["reference_audios"] = [await upload_to_comfy(f, client) for f in reference_audios]
 
                 update_job(job_id, seed=values["seed"])
+                for media_key in ("first_frame", "last_frame", "reference_images", "reference_videos", "reference_audios"):
+                    if values.get(media_key) and media_key not in mapping:
+                        raise RuntimeError(f"H3_INPUT_MAP is missing the {media_key} input for {payload.workflow}")
                 for key, path in mapping.items():
                     if key in values:
                         value = values[key]
