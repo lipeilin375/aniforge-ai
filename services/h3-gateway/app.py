@@ -352,6 +352,8 @@ async def cancel_job(job_id: str) -> dict:
 RENDER_DIR = DATA_DIR / "renders"
 MAX_RENDER_CLIPS = max(1, int(os.getenv("MAX_RENDER_CLIPS", "80")))
 MAX_RENDER_SECONDS = max(60, int(os.getenv("MAX_RENDER_SECONDS", "1800")))
+MAX_CONCURRENT_RENDERS = max(1, int(os.getenv("MAX_CONCURRENT_RENDERS", "1")))
+render_semaphore = asyncio.Semaphore(MAX_CONCURRENT_RENDERS)
 FFMPEG_BIN = os.getenv("FFMPEG_BIN", "ffmpeg")
 FFPROBE_BIN = os.getenv("FFPROBE_BIN", "ffprobe")
 
@@ -523,7 +525,10 @@ async def create_render_job(payload: RenderRequest) -> dict:
             "INSERT INTO render_jobs(render_id,status,progress,stage,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
             (render_id, "queued", 0, "queued", payload.model_dump_json(), now, now),
         )
-    task = asyncio.create_task(process_render(render_id, payload))
+    async def limited_render() -> None:
+        async with render_semaphore:
+            await process_render(render_id, payload)
+    task = asyncio.create_task(limited_render())
     tasks[f"render:{render_id}"] = task
     return {"render_id": render_id, "status": "queued", "created_at": now}
 
