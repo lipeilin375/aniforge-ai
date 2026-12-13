@@ -42,6 +42,15 @@ fi
 start_process "ComfyUI" "$PID_DIR/comfyui.pid" "$LOG_DIR/comfyui.log" \
   bash -lc "cd '$COMFYUI_DIR' && export HF_HOME='$HF_HOME' HUGGINGFACE_HUB_CACHE='$HUGGINGFACE_HUB_CACHE' TORCH_HOME='$TORCH_HOME' TMPDIR='$TMPDIR' && exec '$COMFY_VENV/bin/python' main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch"
 
+echo "Waiting up to 120 seconds for ComfyUI API..."
+for _ in $(seq 1 60); do
+  if curl -fsS --max-time 2 http://127.0.0.1:8188/system_stats >/dev/null; then
+    echo "ComfyUI API is ready."
+    break
+  fi
+  sleep 2
+done
+
 # Gateway is deliberately loopback-only. Put an HTTPS reverse proxy or an
 # authenticated tunnel in front of 127.0.0.1:8090; never expose ComfyUI:8188.
 start_process "AniForge H3 Gateway" "$PID_DIR/gateway.pid" "$LOG_DIR/gateway.log" \
