@@ -183,7 +183,7 @@ export function bindVideoStudio(project, state, helpers) {
         try{
           const raw=String(board.video_prompt||[board.visual,board.action,board.expression,board.camera,board.composition,board.lighting,board.continuity].filter(Boolean).join('；')).trim();
           if(raw.length<3)throw new Error('分镜缺少可用的视频提示词');
-          const durationMatch=String(board.duration||'5').match(/[0-9]+(?:\\.[0-9]+)?/);
+          const durationMatch=String(board.duration||'5').match(/[0-9]+(?:\.[0-9]+)?/);
           const duration=Math.max(4,Math.min(15,Number(durationMatch?.[0]||5)));
           const ratio=board.aspect_ratio||'16:9';
           const negative=board.video_negative_prompt||board.negative_prompt||'flicker, jitter, identity drift, deformed anatomy, extra limbs, text, watermark';
