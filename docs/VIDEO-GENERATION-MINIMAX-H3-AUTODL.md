@@ -68,37 +68,23 @@ export TORCH_HOME=/root/autodl-tmp/h3/cache/torch
 export TMPDIR=/root/autodl-tmp/h3/tmp
 ```
 
-不要把约 60GiB 的模型下载到系统盘。AutoDL 环境镜像通常不等于数据盘备份，需分别保存环境镜像和数据盘/模型文件。
+不要把约 60GiB 的模型下载到系统盘。建议将 ComfyUI 代码与 Python 环境安装到系统盘，将模型、缓存、工作流、任务数据库和输出放在数据盘。AutoDL 保存的系统镜像不包含数据盘内容；完整的可复用部署流程见 [AutoDL 系统镜像制作指南](AUTODL-IMAGE-BUILD.md)。
 
 ## 4. 安装与模型准备
 
 ### 4.1 安装 ComfyUI
 
-1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动、数据盘挂载。
-2. 在数据盘创建 ComfyUI 目录并拉取官方仓库：
-   ```bash
-   cd /root/autodl-tmp
-   git clone https://github.com/Comfy-Org/ComfyUI.git
-   cd ComfyUI
-   python -m venv --system-site-packages .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
-   使用 AutoDL 镜像自带 PyTorch/CUDA 环境时，先确认 venv 能识别 torch 与 CUDA；不要在不匹配的情况下盲目升级 PyTorch。
-3. 将 ComfyUI 模型目录放到数据盘：
-   ```bash
-   mkdir -p /root/autodl-tmp/h3/models
-   mv models /root/autodl-tmp/h3/models/comfyui-models
-   ln -s /root/autodl-tmp/h3/models/comfyui-models models
-   ```
-   如果 models 目录原本不存在，先创建空目录再按需配置 ComfyUI 的模型路径。
-4. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
-5. 启动 ComfyUI 并只监听本机回环地址：
+1. 从 AutoDL 控制台创建 GPU 实例，确认 GPU、驱动和数据盘挂载。
+2. 为了让保存的系统镜像包含 ComfyUI 代码和 Python 环境，将 ComfyUI 安装在系统盘（例如 `/opt/ComfyUI`），并使用 AutoDL 基础镜像自带的 PyTorch/CUDA 创建 `--system-site-packages` 虚拟环境。
+3. 将 `/opt/ComfyUI/models` 软链接到数据盘的 `/root/autodl-tmp/h3/models/comfyui-models`。不要把模型权重放进系统镜像。
+4. 推荐直接使用仓库的 [AutoDL 系统镜像制作指南](AUTODL-IMAGE-BUILD.md) 与 `scripts/autodl/setup-autodl.sh`，它会完成目录规划、环境安装和软链接准备。
+5. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
+6. 启动 ComfyUI 并只监听本机回环地址：
    ```bash
    python main.py --listen 127.0.0.1 --port 8188
    ```
-6. 在 ComfyUI Template Library → Video → MiniMax H3 选择 T2V / I2V / R2V 模板，按提示下载对应模型。先跑通一个草稿视频，再导出 API Format JSON。
-7. 记录 ComfyUI commit、Python、PyTorch、CUDA、H3 权重版本和模板 JSON SHA-256。不要在可用环境上直接执行无版本约束的全量升级。
+7. 在 ComfyUI Template Library → Video → MiniMax H3 选择 T2V / I2V / R2V 模板，按提示下载对应模型。先跑通一个草稿视频，再导出 API Format JSON。
+8. 记录 ComfyUI commit、Python、PyTorch、CUDA、H3 权重版本和模板 JSON SHA-256。不要在可用环境上直接执行无版本约束的全量升级。
 
 硬件与环境检查：
 
@@ -132,7 +118,7 @@ PY
 FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下载；官方模板使用 INT8 视频 VAE 与 FP32 音频 VAE。请优先使用模板推荐的配套文件，不要把旧版教程中的模型文件名直接套用到当前模型仓库。
 
 **AutoDL 选择建议：**
-- RTX 5090 32GB：优先采用 Comfy-Org 当前模板支持的量化组合。官方模型卡对支持 CUDA 13.0 的环境优先推荐 `int8_convrot`；不能使用时再考虑 `fp8_scaled` 或模板明确支持的更小量化版本，并启用 CPU offload。先用 0.4MP 草稿分辨率和短时长验收，再逐步提高到约 1MP。
+- RTX 5090 32GB：当前 ComfyUI 主线对 NVIDIA 20 系列及更新显卡要求 CUDA 13.0+ PyTorch；CUDA 版本是运行时要求，不能靠切换 FP8 权重绕过。环境满足后优先采用模板支持的 `int8_convrot`，再按显存和速度需求选择 `fp8_scaled` 或 `w6a8`，并启用 CPU offload。先用 0.4MP 草稿分辨率和短时长验收，再逐步提高到约 1MP。
 - 48GB / 80GB 显存：可减少 offload，允许更高分辨率或更宽松的推理设置。
 - 不要只按 Transformer 文件大小估算显存。Qwen3-VL 文本编码器、视频/音频 VAE、激活与工作区同样占用显存和系统内存。
 
@@ -156,13 +142,7 @@ ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3
 先检查源目录是否真实可访问：
 
 ```bash
-find /root/autodl-tmp /root -type f \( \
-  -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
-  -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' -o \
-  -name 'minimax_h3_video_vae_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_audio_vae_fp32.safetensors' \) 2>/dev/null
-```
+find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\.safetensors|qwen3vl_.*\.safetensors)$'```
 
 将找到的文件路径作为源文件，按下表链接到 ComfyUI：
 
