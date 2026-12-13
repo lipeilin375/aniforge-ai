@@ -1,0 +1,68 @@
+name: Validate AniForge AI
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download source archive
+        run: |
+          mkdir source
+          curl -L --fail --retry 3 "https://github.com/\${{ github.repository }}/archive/refs/heads/\${{ github.head_ref || github.ref_name }}.tar.gz" -o source.tar.gz
+          tar -xzf source.tar.gz -C source --strip-components=1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+      - name: Install frontend dependencies
+        working-directory: source
+        run: npm install
+      - name: Build frontend
+        working-directory: source
+        run: npm run build
+      - name: Generate compile-time Tauri icon
+        working-directory: source/src-tauri
+        run: |
+          python - <<'PY'
+          import struct, zlib
+          from pathlib import Path
+          size = 32
+          rows = []
+          for y in range(size):
+              row = bytearray([0])
+              for x in range(size):
+                  row.extend((112, 88, 220, 255) if 4 < x < 27 and 4 < y < 27 else (18, 18, 28, 255))
+              rows.append(bytes(row))
+          def chunk(kind, data):
+              return struct.pack("!I", len(data)) + kind + data + struct.pack("!I", zlib.crc32(kind + data) & 0xffffffff)
+          png = bytes([137,80,78,71,13,10,26,10]) + chunk(b"IHDR", struct.pack("!2I5B", size, size, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b"")
+          Path("icons").mkdir(parents=True, exist_ok=True)
+          Path("icons/icon.png").write_bytes(png)
+          PY
+      - name: Check Rust backend
+        working-directory: source/src-tauri
+        run: cargo check
+      - name: Install gateway test dependencies
+        working-directory: source
+        run: |
+          python -m pip install -r services/h3-gateway/requirements.txt pytest
+      - name: Compile MiniMax H3 gateway
+        working-directory: source
+        run: python -m compileall -q services/h3-gateway
+      - name: Test gateway validation and render manifests
+        working-directory: source
+        run: pytest -q services/h3-gateway/tests
+      - name: Validate AutoDL model-link helper
+        working-directory: source
+        run: bash -n scripts/link-h3-models.sh
