@@ -5,6 +5,7 @@ import json
 import math
 import mimetypes
 import os
+import secrets
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -77,7 +78,7 @@ async def startup() -> None:
 async def auth(authorization: str | None = Header(default=None)) -> None:
     if not API_TOKEN:
         raise HTTPException(503, "Gateway token is not configured")
-    if authorization != f"Bearer {API_TOKEN}":
+    if not secrets.compare_digest(authorization or "", f"Bearer {API_TOKEN}"):
         raise HTTPException(401, "Invalid API token")
 
 
@@ -205,11 +206,11 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                     if status_info.get("status_str") == "error" or status_info.get("completed") is False and status_info.get("messages", []) and any("execution_error" in str(m) for m in status_info.get("messages", [])):
                         raise RuntimeError("ComfyUI workflow execution failed; inspect ComfyUI logs")
                     outputs = history.get("outputs", {})
+                    # Prefer actual video outputs; image previews must not be mistaken for the final clip.
                     media = []
                     for node in outputs.values():
                         media.extend(node.get("videos", []))
                         media.extend(node.get("gifs", []))
-                        media.extend(node.get("images", []))
                     if media:
                         update_job(job_id, stage="collecting", progress=92)
                         item = media[0]
@@ -268,6 +269,7 @@ async def create_job(
     if len(reference_images) > 9 or len(reference_videos) > 3 or len(reference_audios) > 3:
         raise HTTPException(422, "Ref2VA accepts at most 9 images, 3 videos, and 3 audio clips")
     total_upload_bytes = 0
+    staged_paths: list[Path] = []
 
     async def stage_upload(file: UploadFile | None) -> Path | None:
         nonlocal total_upload_bytes
@@ -286,13 +288,20 @@ async def create_job(
         INPUT_DIR.mkdir(parents=True, exist_ok=True)
         path = INPUT_DIR / (uuid.uuid4().hex + suffix)
         path.write_bytes(data)
+        staged_paths.append(path)
         return path
 
-    staged_first = await stage_upload(first_frame)
-    staged_last = await stage_upload(last_frame)
-    staged_images = [p for p in [await stage_upload(f) for f in reference_images] if p]
-    staged_videos = [p for p in [await stage_upload(f) for f in reference_videos] if p]
-    staged_audios = [p for p in [await stage_upload(f) for f in reference_audios] if p]
+    try:
+        staged_first = await stage_upload(first_frame)
+        staged_last = await stage_upload(last_frame)
+        staged_images = [p for p in [await stage_upload(f) for f in reference_images] if p]
+        staged_videos = [p for p in [await stage_upload(f) for f in reference_videos] if p]
+        staged_audios = [p for p in [await stage_upload(f) for f in reference_audios] if p]
+    except Exception:
+        for staged in staged_paths:
+            staged.unlink(missing_ok=True)
+        raise
+
     job_id = uuid.uuid4().hex
     now = utcnow()
     with db() as conn:
@@ -516,7 +525,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
             normalized.append(target)
         update_render(render_id, stage="concatenating", progress=75)
         concat_file = work_dir / "concat.txt"
-        concat_file.write_text("".join(f"file '{path.as_posix()}'\\n" for path in normalized), encoding="utf-8")
+        concat_file.write_text("".join(f"file '{path.as_posix()}'\n" for path in normalized), encoding="utf-8")
         merged = work_dir / "merged.mp4"
         await run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(merged)])
         audio_tracks = [track for track in payload.audio_tracks if track.duration > 0 and track.volume > 0 and track.start < total_duration]
@@ -583,7 +592,7 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
             update_render(render_id, stage="muxing_subtitles", progress=90)
             srt = work_dir / "subtitles.srt"
             srt.write_text("\n\n".join(
-                f"{index}\\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\\n{item.text.replace(chr(13), '').strip()}"
+                f"{index}\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\n{item.text.replace(chr(13), '').strip()}"
                 for index, item in enumerate(valid_subtitles, 1)
             ) + "\n", encoding="utf-8")
             await run_ffmpeg(["-i", str(audio_ready), "-i", str(srt), "-map", "0:v:0", "-map", "0:a?", "-map", "1:0", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=chi", "-movflags", "+faststart", str(output)])
