@@ -64,7 +64,7 @@ COMFYUI_REF=master bash scripts/autodl/setup-autodl.sh
 先确定已有权重路径，并确认文件可读：
 
 ```bash
-find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\\.safetensors|qwen3vl_.*\\.safetensors)$'```
+find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\.safetensors|qwen3vl_.*\.safetensors)$'```
 
 假设已有权重都在 `/root/autodl-tmp/shared-models`，执行：
 
@@ -103,7 +103,7 @@ nano /root/autodl-tmp/h3/.env
 重点核对：
 
 - `COMFYUI_URL=http://127.0.0.1:8188`
-- `ANIFORGE_VIDEO_API_TOKEN`：首次安装自动生成；AniForge 桌面端设置中填写同一个 Token。
+- `ANIFORGE_VIDEO_API_TOKEN`：首次安装自动生成；通过 `grep '^ANIFORGE_VIDEO_API_TOKEN=' /root/autodl-tmp/h3/.env` 在受信任终端查看，并在 AniForge 桌面端设置中填写同一个 Token。不要把该值粘贴到公开日志或 GitHub。
 - `H3_INPUT_MAP`：必须根据导出的 API JSON 检查 prompt、negative prompt、seed、first / last frame、reference images / videos / audios、duration frames、width、height 的节点 ID 和输入名。
 
 `.env.example` 中的节点 ID 只是示例，不是通用节点编号。网关在缺少 prompt 或已上传媒体对应的映射时会拒绝任务，不会静默丢弃参考素材。
