@@ -50,7 +50,7 @@ const defaults = {
   imageModel:'gpt-image-1',
   imageApiKey:'',
   imageHeaders:'{}',
-  imageResponseFormat:'b64_json',
+  imageResponseFormat:'',
   comfyUrl:'http://127.0.0.1:8188',
   comfyPromptPath:'/prompt',
   comfyHistoryPath:'/history/{prompt_id}',
@@ -130,7 +130,7 @@ function settingsView(){const v=state.settings;const prompts=v.prompts||DEFAULT_
 <div class="field-row"><div><label>请求路径</label><input id="imagePath" value="${esc(v.imagePath||'/images/generations')}"></div><div><label>模型 ID</label><input id="imageModel" value="${esc(v.imageModel)}"></div></div>
 <label>图像 API Key（留空沿用文本 API Key）</label><input id="imageApiKey" type="password" value="${esc(v.imageApiKey||'')}">
 <label>自定义请求头 JSON</label><textarea id="imageHeaders" class="workflow-json">${esc(v.imageHeaders||'{}')}</textarea>
-<label>响应格式</label><select id="imageResponseFormat"><option value="b64_json" ${v.imageResponseFormat!=='url'?'selected':''}>Base64（推荐）</option><option value="url" ${v.imageResponseFormat==='url'?'selected':''}>URL</option></select>
+<label>响应格式</label><select id="imageResponseFormat"><option value="" ${!v.imageResponseFormat?'selected':''}>自动（推荐，按模型默认）</option><option value="b64_json" ${v.imageResponseFormat==='b64_json'?'selected':''}>Base64</option><option value="url" ${v.imageResponseFormat==='url'?'selected':''}>URL</option></select>
 <div class="divider-line"></div>
 <h3>三、本地 ComfyUI 接口</h3>
 <label>ComfyUI 服务地址</label><input id="comfyUrl" value="${esc(v.comfyUrl)}" placeholder="http://127.0.0.1:8188">
