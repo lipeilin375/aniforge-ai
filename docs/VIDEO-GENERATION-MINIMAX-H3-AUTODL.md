@@ -138,47 +138,6 @@ FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下
 
 下载前记录 Hugging Face repo、revision、具体文件名、文件大小和 SHA-256。只下载实际工作流需要的模型文件；模型缓存、权重与输出均放数据盘。
 
-### 4.4 复用已有模型文件：软链接而不是重复下载
-
-如果 AutoDL 实例中已经存在完整且版本匹配的 H3 权重，可以把 ComfyUI 的模型文件链接到原文件。软链接只创建目录项，不复制权重，也不会减少模型本身所需的磁盘空间或显存。
-
-先检查源目录是否真实可访问：
-
-```bash
-find /root/autodl-tmp /root -type f \( \
-  -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
-  -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' -o \
-  -name 'minimax_h3_video_vae_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_audio_vae_fp32.safetensors' \) 2>/dev/null
-```
-
-将找到的文件路径作为源文件，按下表链接到 ComfyUI：
-
-| 文件 | ComfyUI 目标目录 |
-|---|---|
-| `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | `models/diffusion_models/` |
-| `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | `models/diffusion_models/` |
-| `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | `models/text_encoders/` |
-| `minimax_h3_video_vae_int8_convrot.safetensors` | `models/vae/` |
-| `minimax_h3_audio_vae_fp32.safetensors` | `models/vae/` |
-
-推荐使用仓库脚本，它会在指定目录中递归查找文件、验证可读性，并且**不会覆盖已有模型文件**：
-
-```bash
-cd /root/autodl-tmp/aniforge-ai
-bash scripts/link-h3-models.sh /path/to/existing/model/files /root/autodl-tmp/ComfyUI
-```
-
-第一个参数是模型现存位置（可为 AutoDL 已挂载的数据目录或已下载的模型缓存目录），第二个参数是 ComfyUI 根目录。脚本会创建模型类别目录并逐个建立软链接。缺少文件时会明确报告，不会自动下载或复制模型。
-
-**重要限制：**
-- 软链接只有在目标文件已经存在、当前实例有读取权限且挂载路径在 ComfyUI 运行环境内可见时才有效。
-- AutoDL「公开数据」文档描述的常规流程是把公开数据复制 / 解压到实例数据盘，并没有保证一个对所有实例都可用的只读公共模型挂载路径。因此不能假设某个公开数据路径可直接软链接；先用 `test -r "$SOURCE/具体文件名"` 验证。
-- 如果 ComfyUI 在 Docker 容器中运行，宿主机源路径还必须 bind-mount 到容器内，并在容器内创建 / 解析软链接；宿主机可见不代表容器内可见。
-- 不要把软链接指向临时下载目录或会在关机 / 回收时消失的缓存。若源文件在系统盘而系统盘镜像被替换，链接会失效。优先使用持久化数据盘中的既有模型文件。
-- AutoDL 保存的系统镜像不包含数据盘内容；镜像与模型数据需分别管理。
-
 ### 4.3 工作流
 
 准备两份 ComfyUI **Save (API Format)** JSON：
@@ -356,3 +315,45 @@ ffmpeg -version
 网关提供异步渲染接口：`POST /api/v1/render/jobs` 接收已完成的 H3 job_id、每镜头入点/时长、画幅、帧率和字幕；随后可通过 `GET /api/v1/render/jobs/{render_id}` 查询进度，并从 `GET /api/v1/render/jobs/{render_id}/download` 下载 MP4。默认最多 80 个片段、总时长 1800 秒，可通过 `MAX_RENDER_CLIPS` 和 `MAX_RENDER_SECONDS` 调整。
 
 当前渲染会统一视频尺寸、帧率和像素格式后拼接；支持上传音频轨道的时间定位、裁剪、音量、淡入淡出和语音优先背景音乐 ducking，并可将字幕封装为可开关的 MP4 文本字幕轨道。当前不提供转场特效，也不把字幕烧录进画面。
+
+### 4.4 复用已有模型文件：软链接而不是重复下载
+
+如果 AutoDL 实例中已经存在完整且版本匹配的 H3 权重，可以把 ComfyUI 的模型文件链接到原文件。软链接只创建目录项，不复制权重，也不会减少模型本身所需的磁盘空间或显存。
+
+先检查源目录是否真实可访问：
+
+```bash
+find /root/autodl-tmp /root -type f \( \
+  -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
+  -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
+  -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' -o \
+  -name 'minimax_h3_video_vae_int8_convrot.safetensors' -o \
+  -name 'minimax_h3_audio_vae_fp32.safetensors' \) 2>/dev/null
+```
+
+将找到的文件路径作为源文件，按下表链接到 ComfyUI：
+
+| 文件 | ComfyUI 目标目录 |
+|---|---|
+| `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | `models/diffusion_models/` |
+| `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | `models/diffusion_models/` |
+| `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | `models/text_encoders/` |
+| `minimax_h3_video_vae_int8_convrot.safetensors` | `models/vae/` |
+| `minimax_h3_audio_vae_fp32.safetensors` | `models/vae/` |
+
+推荐使用仓库脚本，它会在指定目录中递归查找文件、验证可读性，并且**不会覆盖已有模型文件**：
+
+```bash
+cd /root/autodl-tmp/aniforge-ai
+bash scripts/link-h3-models.sh /path/to/existing/model/files /root/autodl-tmp/ComfyUI
+```
+
+第一个参数是模型现存位置（可为 AutoDL 已挂载的数据目录或已下载的模型缓存目录），第二个参数是 ComfyUI 根目录。脚本会创建模型类别目录并逐个建立软链接。缺少文件时会明确报告，不会自动下载或复制模型。
+
+**重要限制：**
+- 软链接只有在目标文件已经存在、当前实例有读取权限且挂载路径在 ComfyUI 运行环境内可见时才有效。
+- AutoDL「公开数据」文档描述的常规流程是把公开数据复制 / 解压到实例数据盘，并没有保证一个对所有实例都可用的只读公共模型挂载路径。因此不能假设某个公开数据路径可直接软链接；先用 `test -r "$SOURCE/具体文件名"` 验证。
+- 如果 ComfyUI 在 Docker 容器中运行，宿主机源路径还必须 bind-mount 到容器内，并在容器内创建 / 解析软链接；宿主机可见不代表容器内可见。
+- 不要把软链接指向临时下载目录或会在关机 / 回收时消失的缓存。若源文件在系统盘而系统盘镜像被替换，链接会失效。优先使用持久化数据盘中的既有模型文件。
+- AutoDL 保存的系统镜像不包含数据盘内容；镜像与模型数据需分别管理。
+
