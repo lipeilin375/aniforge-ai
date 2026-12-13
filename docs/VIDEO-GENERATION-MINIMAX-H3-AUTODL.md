@@ -75,10 +75,30 @@ export TMPDIR=/root/autodl-tmp/h3/tmp
 ### 4.1 安装 ComfyUI
 
 1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动、数据盘挂载。
-2. 使用独立 Python 环境安装 ComfyUI，避免与 AniForge 或其他项目共用依赖。
-3. 按官方 MiniMax H3 ComfyUI 教程安装。基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议直接使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。
-4. 如果选用 pruned_w6a8 权重，要求 ComfyUI 0.38.0+。固定 ComfyUI commit、PyTorch/CUDA 组合；不要在可用环境上直接执行无版本约束的全量升级。
-5. 先启动一次 ComfyUI，确认基础界面和 GPU 可用，再安装/加载 H3 工作流。
+2. 在数据盘创建 ComfyUI 目录并拉取官方仓库：
+   ```bash
+   cd /root/autodl-tmp
+   git clone https://github.com/Comfy-Org/ComfyUI.git
+   cd ComfyUI
+   python -m venv --system-site-packages .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+   使用 AutoDL 镜像自带 PyTorch/CUDA 环境时，先确认 venv 能识别 torch 与 CUDA；不要在不匹配的情况下盲目升级 PyTorch。
+3. 将 ComfyUI 模型目录放到数据盘：
+   ```bash
+   mkdir -p /root/autodl-tmp/h3/models
+   mv models /root/autodl-tmp/h3/models/comfyui-models
+   ln -s /root/autodl-tmp/h3/models/comfyui-models models
+   ```
+   如果 models 目录原本不存在，先创建空目录再按需配置 ComfyUI 的模型路径。
+4. 基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。若选用 pruned_w6a8 权重，需要 ComfyUI 0.38.0+。
+5. 启动 ComfyUI 并只监听本机回环地址：
+   ```bash
+   python main.py --listen 127.0.0.1 --port 8188
+   ```
+6. 在 ComfyUI Template Library → Video → MiniMax H3 选择 T2V / I2V / R2V 模板，按提示下载对应模型。先跑通一个草稿视频，再导出 API Format JSON。
+7. 记录 ComfyUI commit、Python、PyTorch、CUDA、H3 权重版本和模板 JSON SHA-256。不要在可用环境上直接执行无版本约束的全量升级。
 
 硬件与环境检查：
 
@@ -127,7 +147,7 @@ FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下
 
 ComfyUI 官方工作流模板包括 video_minimax_h3_t2v.json、video_minimax_h3_i2v.json、video_minimax_h3_r2v.json，以及 API 模板 api_minimax_h3_t2v.json、api_minimax_h3_r2v.json、api_minimax_h3_flf2v.json。建议先从官方模板导出 API JSON，再按网关配置映射节点 ID。
 
-将工作流中正向提示词、负向提示词、seed、首帧/尾帧/参考素材输入节点设为可由 API 覆盖的参数。不要使用普通 UI workflow JSON 代替 API JSON。
+将工作流中正向提示词、负向提示词、seed、首帧/尾帧/参考素材、时长和分辨率输入节点设为可由 API 覆盖的参数。H3 时长按 24 FPS 的 17k+5 帧网格向上取整；例如模板默认 5 秒会输出 124 帧。宽高建议使用 32 的倍数，16:9 的约 1MP 设置为 1344×768。不要使用普通 UI workflow JSON 代替 API JSON。
 
 ## 5. 网络与安全：不要直接暴露 ComfyUI
 
