@@ -381,7 +381,6 @@ class RenderRequest(BaseModel):
     clips: list[RenderClip] = Field(min_length=1, max_length=MAX_RENDER_CLIPS)
     subtitles: list[RenderSubtitle] = Field(default=[], max_length=2000)
     audio_tracks: list[RenderAudioTrack] = Field(default=[], max_length=32)
-    audio_tracks: list[RenderAudioTrack] = Field(default=[], max_length=32)
     aspect_ratio: str = Field(default="9:16", pattern="^(16:9|9:16|1:1|4:3|3:4)$")
     fps: int = Field(default=24, ge=12, le=60)
     burn_subtitles: bool = False
