@@ -5,6 +5,7 @@ function tokens(v,p,n,seed){if(typeof v==='string'){if(v==='{{SEED}}')return Num
 function toData(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
 function parseJson(text){const fence=String.fromCharCode(96).repeat(3);const clean=String(text||'').replace(new RegExp('^'+fence+'(?:json)?\\s*','i'),'').replace(new RegExp('\\s*'+fence+'$'),'').trim();try{return JSON.parse(clean);}catch(e){const a=clean.indexOf('{'),b=clean.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(clean.slice(a,b+1));throw new Error('增强模型未返回合法 JSON');}}
 export function renderImageStudio(project,state,esc){
+ project=project||{generatedImages:[],storyboard:[],assets:[]};
  const images=project.generatedImages||[];
  const options=(project.storyboard||[]).map((b,i)=>'<option value="'+i+'">'+esc('镜头 '+(i+1)+' · '+(b.title||'未命名镜头'))+'</option>').join('');
  const cards=images.slice().reverse().map(x=>'<article class="generated-card"><img src="'+esc(x.src)+'" alt="'+esc(x.prompt||'AI 图像')+'"><div class="generated-meta"><b>'+esc(x.title||'AI 图像')+'</b><small>'+esc(x.provider||'')+' · '+esc(x.created_at||'')+'</small><p>'+esc(x.prompt||'')+'</p><details><summary>最终提示词</summary><p>'+esc(x.finalPrompt||x.prompt||'')+'</p></details><button class="text-button" data-delete-image="'+esc(x.id)+'">从项目移除</button></div></article>').join('');
@@ -56,6 +57,7 @@ async function comfy(settings,prompt,negative,count,progress){
  return out;
 }
 export function bindImageStudio(project,state,helpers){
+ if(!project)return;
  const settings=state.settings,provider=$('#imageProvider');if(provider)provider.value=settings.imageProvider||'openai';
  $('#useBoardPrompt').addEventListener('click',()=>{const i=$('#imageBoard').value;if(i==='')return helpers.toast('请先选择分镜');const b=(project.storyboard||[])[Number(i)];$('#imagePrompt').value=b.image_prompt||b.prompt||b.visual||b.title||'';});
  $('#generateImage').addEventListener('click',async()=>{
