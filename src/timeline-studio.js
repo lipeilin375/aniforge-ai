@@ -39,6 +39,14 @@ export function bindTimelineStudio(project,state,helpers){
   document.querySelectorAll('[data-clip-in]').forEach(e=>e.onchange=async()=>{const c=t.clips[Number(e.dataset.clipIn)],n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('入点不能小于 0');c.in_point=n;await save();});
   document.querySelectorAll('[data-clip-title]').forEach(e=>e.onchange=async()=>{t.clips[Number(e.dataset.clipTitle)].title=e.value.trim();await save();});
   document.querySelectorAll('[data-clip-duration]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<=0)return helpers.toast('时长必须大于 0');t.clips[Number(e.dataset.clipDuration)].duration=Math.min(300,n);await save();summary();});
+  document.querySelectorAll('[data-dialogue-speaker]').forEach(e=>e.onchange=async()=>{const d=t.dialogues[Number(e.dataset.dialogueSpeaker)];d.speaker=e.value.trim();if(d.speaker&&project.voiceProfiles[d.speaker])d.voice=project.voiceProfiles[d.speaker];await save();});
+  document.querySelectorAll('[data-dialogue-text]').forEach(e=>e.onchange=async()=>{t.dialogues[Number(e.dataset.dialogueText)].text=e.value;await save();});
+  document.querySelectorAll('[data-dialogue-voice]').forEach(e=>e.onchange=async()=>{const d=t.dialogues[Number(e.dataset.dialogueVoice)];d.voice=e.value;if(d.speaker)project.voiceProfiles[d.speaker]=e.value;await save();});
+  document.querySelectorAll('[data-dialogue-speed]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0.25||n>4)return helpers.toast('语速范围为 0.25 到 4');t.dialogues[Number(e.dataset.dialogueSpeed)].speed=n;await save();});
+  document.querySelectorAll('[data-dialogue-start]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('对白起点不能小于 0');t.dialogues[Number(e.dataset.dialogueStart)].start=n;await save();});
+  document.querySelectorAll('[data-dialogue-style]').forEach(e=>e.onchange=async()=>{t.dialogues[Number(e.dataset.dialogueStyle)].instructions=e.value;await save();});
+  document.querySelectorAll('[data-dialogue-remove]').forEach(e=>e.onclick=async()=>{t.dialogues.splice(Number(e.dataset.dialogueRemove),1);await save();draw();});
+  document.querySelectorAll('[data-dialogue-generate]').forEach(b=>b.onclick=()=>generateDialogue(Number(b.dataset.dialogueGenerate),b));
   document.querySelectorAll('[data-audio-start]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('音频起点不能小于 0');t.audio_tracks[Number(e.dataset.audioStart)].start=n;await save();});
   document.querySelectorAll('[data-audio-in]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('源音频入点不能小于 0');t.audio_tracks[Number(e.dataset.audioIn)].source_in=n;await save();});
   document.querySelectorAll('[data-audio-duration]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<=0)return helpers.toast('音频时长必须大于 0');t.audio_tracks[Number(e.dataset.audioDuration)].duration=n;await save();});
@@ -50,6 +58,37 @@ export function bindTimelineStudio(project,state,helpers){
   document.querySelectorAll('[data-sub-remove]').forEach(e=>e.onclick=async()=>{t.subtitles.splice(Number(e.dataset.subRemove),1);await save();draw();});
  }
  $('#timelineAddClip').onclick=async()=>{const id=$('#timelineVideoSelect').value;if(!id)return helpers.toast('请选择视频素材');const v=videos.find(x=>x.job_id===id),j=jobs.find(x=>x.job_id===id);if(!v||!j)return helpers.toast('素材记录不完整');if(t.clips.some(x=>x.job_id===id))return helpers.toast('该视频已在时间线上');t.clips.push({id:crypto.randomUUID(),job_id:id,title:v.title||j.title||'新镜头',in_point:0,duration:Number(j.duration_seconds||j.duration||5),source:v.download_path||''});await save();draw();helpers.toast('已添加到时间线');};
+ $('#addDialogue').onclick=async()=>{t.dialogues.push({id:crypto.randomUUID(),speaker:'',text:'',voice:state.settings.ttsDefaultVoice||'alloy',speed:1,start:0,instructions:'',status:'尚未生成'});await save();draw();};
+ async function generateDialogue(index,button){
+  const d=t.dialogues[index],status=document.querySelector('[data-dialogue-status="'+index+'"]'),settings=state.settings;
+  if(!d.speaker?.trim())return helpers.toast('请填写角色名称');
+  if(!d.text?.trim())return helpers.toast('请填写对白内容');
+  if(!settings.ttsBaseUrl||!settings.ttsModel)return helpers.toast('请先在模型设置中配置 TTS 地址和模型');
+  if(!settings.videoGatewayUrl||!settings.videoApiToken)return helpers.toast('请先配置 AutoDL 视频网关，用于保存配音素材');
+  button.disabled=true;if(status)status.textContent='正在请求语音模型…';
+  try{
+   let custom={};try{custom=JSON.parse(settings.ttsHeaders||'{}');}catch{throw new Error('TTS 自定义请求头不是有效 JSON');}
+   if(!custom||Array.isArray(custom)||typeof custom!=='object')throw new Error('TTS 自定义请求头必须是 JSON 对象');
+   const headers={'Content-Type':'application/json',...custom};if(settings.ttsApiKey)headers.Authorization='Bearer '+settings.ttsApiKey;
+   const base=settings.ttsBaseUrl.replace(/\/$/,'');const path=(settings.ttsPath||'/audio/speech').replace(/^\//,'');
+   const payload={model:settings.ttsModel,input:d.text.trim(),voice:d.voice||settings.ttsDefaultVoice||'alloy',response_format:settings.ttsFormat||'mp3',speed:Number(d.speed||1)};
+   if(d.instructions?.trim())payload.instructions=d.instructions.trim();
+   const response=await fetch(base+'/'+path,{method:'POST',headers,body:JSON.stringify(payload)});
+   if(!response.ok)throw new Error('TTS HTTP '+response.status+' '+(await response.text()).slice(0,400));
+   const blob=await response.blob();if(!blob.size)throw new Error('TTS 返回了空音频');
+   const object=URL.createObjectURL(blob);let duration=Math.max(1,d.text.length/4);
+   duration=await new Promise(resolve=>{const audio=new Audio();audio.preload='metadata';audio.onloadedmetadata=()=>{const n=audio.duration;URL.revokeObjectURL(object);resolve(Number.isFinite(n)&&n>0?n:Math.max(1,d.text.length/4));};audio.onerror=()=>{URL.revokeObjectURL(object);resolve(Math.max(1,d.text.length/4));};audio.src=object;});
+   const ext=(settings.ttsFormat||'mp3').toLowerCase(),file=new File([blob],(d.speaker||'voice')+'-'+Date.now()+'.'+ext,{type:blob.type||'audio/mpeg'});
+   const form=new FormData();form.append('file',file);
+   const upload=await fetch(settings.videoGatewayUrl.replace(/\/$/,'')+'/api/v1/audio/assets',{method:'POST',headers:{Authorization:'Bearer '+settings.videoApiToken},body:form});
+   if(!upload.ok)throw new Error('音频上传 HTTP '+upload.status+' '+(await upload.text()).slice(0,300));
+   const asset=await upload.json();
+   t.audio_tracks.push({id:crypto.randomUUID(),asset_id:asset.asset_id,filename:d.speaker+' · '+d.text.slice(0,18),start:num(d.start),source_in:0,duration,volume:1,dialogue_id:d.id});
+   d.status='已生成 · '+duration.toFixed(1)+' 秒';if(d.speaker)project.voiceProfiles[d.speaker]=d.voice||'alloy';
+   await save();draw();helpers.toast('角色配音已生成并加入音频轨道');
+  }catch(error){if(status)status.textContent='生成失败：'+error.message;helpers.toast('配音生成失败：'+error.message);}
+  finally{button.disabled=false;}
+ }
  $('#timelineUploadAudio').onclick=async()=>{
   const file=$('#timelineAudioFile').files?.[0];if(!file)return helpers.toast('请先选择音频文件');
   if(!state.settings.videoGatewayUrl||!state.settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
