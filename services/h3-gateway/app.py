@@ -370,6 +370,9 @@ class RenderAudioTrack(BaseModel):
     source_in: float = Field(default=0, ge=0)
     duration: float = Field(gt=0, le=1800)
     volume: float = Field(default=1, ge=0, le=2)
+    fade_in: float = Field(default=0, ge=0, le=30)
+    fade_out: float = Field(default=0, ge=0, le=30)
+    duck_under_voice: bool = False
 
 class RenderSubtitle(BaseModel):
     start: float = Field(ge=0)
@@ -522,7 +525,9 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
             update_render(render_id, stage="mixing_audio", progress=84)
             ffmpeg_args = ["-i", str(merged)]
             filters = []
-            labels = []
+            all_labels = []
+            voice_labels = []
+            music_labels = []
             for index, track in enumerate(audio_tracks):
                 matches = list(AUDIO_ASSET_DIR.glob(f"{track.asset_id}.*"))
                 if len(matches) != 1 or not matches[0].is_file() or matches[0].suffix.lower() not in ALLOWED_AUDIO_EXTENSIONS:
@@ -530,16 +535,41 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
                 ffmpeg_args.extend(["-i", str(matches[0])])
                 delay_ms = max(0, round(track.start * 1000))
                 label = f"a{index}"
-                filters.append(
+                chain = (
                     f"[{index + 1}:a]atrim=start={track.source_in}:duration={track.duration},"
-                    f"asetpts=PTS-STARTPTS,volume={track.volume},adelay={delay_ms}|{delay_ms},"
-                    f"apad=whole_dur={total_duration}[{label}]"
+                    f"asetpts=PTS-STARTPTS,volume={track.volume}"
                 )
-                labels.append(f"[{label}]")
-            filters.append(
-                "".join(labels) + f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0,"
-                f"atrim=duration={total_duration},asetpts=PTS-STARTPTS[aout]"
-            )
+                fade_in = min(track.fade_in, track.duration)
+                fade_out = min(track.fade_out, track.duration)
+                if fade_in > 0:
+                    chain += f",afade=t=in:st=0:d={fade_in}"
+                if fade_out > 0:
+                    fade_start = max(0, track.duration - fade_out)
+                    chain += f",afade=t=out:st={fade_start}:d={fade_out}"
+                chain += f",adelay={delay_ms}|{delay_ms},apad=whole_dur={total_duration}[{label}]"
+                filters.append(chain)
+                all_labels.append(f"[{label}]")
+                (music_labels if track.duck_under_voice else voice_labels).append(f"[{label}]")
+
+            if music_labels and voice_labels:
+                filters.append(
+                    "".join(music_labels) + f"amix=inputs={len(music_labels)}:duration=longest:dropout_transition=0[musicbus]"
+                )
+                filters.append(
+                    "".join(voice_labels) + f"amix=inputs={len(voice_labels)}:duration=longest:dropout_transition=0[voicebus]"
+                )
+                filters.append(
+                    "[musicbus][voicebus]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=350[duckedmusic]"
+                )
+                filters.append(
+                    "[voicebus][duckedmusic]amix=inputs=2:duration=longest:dropout_transition=0,"
+                    f"atrim=duration={total_duration},asetpts=PTS-STARTPTS[aout]"
+                )
+            else:
+                filters.append(
+                    "".join(all_labels) + f"amix=inputs={len(all_labels)}:duration=longest:dropout_transition=0,"
+                    f"atrim=duration={total_duration},asetpts=PTS-STARTPTS[aout]"
+                )
             audio_ready = work_dir / "with-audio.mp4"
             ffmpeg_args.extend([
                 "-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[aout]",
