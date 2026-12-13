@@ -178,8 +178,9 @@ async function aiGenerate(promptText,target,done,stage='script'){
   const el=target==='__boards'?$('#generateBoards'):$('#'+target);const old=el?.textContent;if(el){el.disabled=true;el.textContent='✦ 正在生成…';}
   const status=$('#settingsStatus');if(status)status.textContent='正在请求模型…';
   try{
-    const base=state.settings.baseUrl.replace(/\/$/,'');
-    const response=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+state.settings.apiKey},body:JSON.stringify({model:state.settings.model,messages:[{role:'system',content:defaultPrompt},{role:'user',content:promptText}],temperature:0.7})});
+    const base=joinUrl(state.settings.baseUrl,state.settings.chatPath||'/chat/completions');
+    const custom=parseHeaders(state.settings.textHeaders||'{}');
+    const response=await fetch(base,{method:'POST',headers:{'Content-Type':'application/json',...(state.settings.apiKey?{Authorization:'Bearer '+state.settings.apiKey}:{}),...custom},body:JSON.stringify({model:state.settings.model,messages:[{role:'system',content:(state.settings.prompts&&state.settings.prompts[stage])||DEFAULT_PROMPTS[stage]||defaultPrompt},{role:'user',content:promptText}],temperature:stage==='test'?0:Number(state.settings.textTemperature??0.25)})});
     const data=await response.json();if(!response.ok)throw new Error(data.error?.message||'HTTP '+response.status);
     const value=data.choices?.[0]?.message?.content;if(!value)throw new Error('模型没有返回文本');
     if(target==='__boards'){await done(value);}else if(target==='settingsStatus')status.textContent=value;else { $('#'+target).value=value; if(done) await done(value); }
