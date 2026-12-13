@@ -68,7 +68,7 @@ check_file "$DATA_DIR/workflows/h3-fl2va-api.json"
 check_file "$DATA_DIR/workflows/h3-ref2va-api.json"
 
 if [[ -r "$DATA_DIR/workflows/h3-fl2va-api.json" && -r "$DATA_DIR/workflows/h3-ref2va-api.json" ]]; then
-  DATA_DIR="$DATA_DIR" python - <<'PY' || fail=1
+  DATA_DIR="$DATA_DIR" "$COMFYUI_DIR/.venv/bin/python" - <<'PY' || fail=1
 import json
 import os
 from pathlib import Path
