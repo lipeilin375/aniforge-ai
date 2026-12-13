@@ -238,7 +238,14 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
 
 @app.get("/health")
 async def health() -> dict:
-    return {"ok": True, "service": "aniforge-h3-gateway", "comfyui": COMFY_URL}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5, connect=2)) as client:
+            response = await client.get(f"{COMFY_URL}/system_stats")
+            response.raise_for_status()
+            stats = response.json()
+        return {"ok": True, "service": "aniforge-h3-gateway", "comfyui": "online", "devices": stats.get("devices", [])}
+    except Exception as exc:
+        return {"ok": True, "service": "aniforge-h3-gateway", "comfyui": "offline", "detail": str(exc)[:300]}
 
 
 @app.post("/api/v1/video/jobs", dependencies=[Depends(auth)])
