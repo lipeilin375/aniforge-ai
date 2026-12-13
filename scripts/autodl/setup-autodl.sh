@@ -16,7 +16,9 @@ fi
 # Python/Torch installation inside venvs rather than downloading another CUDA stack.
 if [[ -f /root/.bashrc ]]; then
   # shellcheck disable=SC1091
+  set +u
   source /root/.bashrc || true
+  set -u
 fi
 if [[ -z "$PYTHON_BIN" ]]; then
   PYTHON_BIN="$(command -v python || command -v python3 || true)"
