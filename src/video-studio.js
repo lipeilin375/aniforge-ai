@@ -8,7 +8,7 @@ function boardOptions(project) {
 function jobCard(job) {
   const status = ({queued:'排队中',running:'生成中',succeeded:'已完成',failed:'失败',cancelled:'已取消'})[job.status] || job.status;
   const progress = Math.max(0, Math.min(100, Number(job.progress || 0)));
-  const actions = (job.status === 'queued' || job.status === 'running' ? '<button class="secondary" data-cancel-job="' + escapeHtml(job.job_id) + '">取消任务</button>' : '') +
+  const actions = (job.status === 'queued' ? '<button class="secondary" data-cancel-job="' + escapeHtml(job.job_id) + '">取消排队任务</button>' : '') +
     (job.status === 'succeeded' ? '<button class="secondary" data-preview-video="' + escapeHtml(job.job_id) + '">加载预览</button><button class="secondary" data-download-video="' + escapeHtml(job.job_id) + '">下载 MP4</button>' : '');
   return '<article class="video-job-card" data-job-card="' + escapeHtml(job.job_id) + '">' +
     '<div class="video-job-head"><div><b>' + escapeHtml(job.title || job.workflow || 'H3 视频任务') + '</b><small>' + escapeHtml(job.workflow || '') + ' · ' + escapeHtml(job.created_at || '') + '</small></div><span class="video-status ' + escapeHtml(job.status) + '">' + status + '</span></div>' +
