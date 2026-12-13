@@ -77,6 +77,12 @@ npm run tauri -- dev
 npm run tauri -- build
 ```
 
+## 视频生成规划：MiniMax H3 + AutoDL
+
+视频生成采用独立 AutoDL 推理服务，推荐 ComfyUI + MiniMax H3 量化权重，通过受控 FastAPI 网关向桌面端提供异步任务接口。推荐先以 RTX 5090 32GB 单卡量化/offload 路线验证 FL2VA，再扩展 Ref2VA 多模态参考生成。详细硬件规划、模型清单、安装步骤、网络安全、API 契约、漫剧工作流和验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。
+
+注意：这份文档是部署与集成方案，当前版本尚未实现视频生成 UI、网关服务或视频剪辑时间线。H3 本地 Base 权重以 768p 为目标；官方 2K 增强需使用额外托管 API。
+
 ## 当前边界
 
 本阶段覆盖文本模型、分镜模型、云端图像 API 和 ComfyUI。视频生成、配音/字幕、多轨时间线、完整 MP4 剪辑导出仍属于后续开发范围，并非当前已实现功能。
