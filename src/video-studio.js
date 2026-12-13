@@ -30,7 +30,7 @@ export function renderVideoStudio(project) {
   '<div class="field-row"><div><label>随机种子（-1 为随机）</label><input id="videoSeed" type="number" value="-1" min="-1"></div><div><label>生成说明</label><div class="video-hint">H3 单段建议 4–15 秒。长场景拆成多个分镜。</div></div></div><div class="divider-line"></div>' +
   '<div id="fl2vaInputs"><label>首帧图片（可选）</label><input id="videoFirstFrame" type="file" accept="image/png,image/jpeg,image/webp"><label>尾帧图片（可选）</label><input id="videoLastFrame" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
   '<div id="ref2vaInputs" hidden><label>角色 / 场景参考图片（最多 9 张）</label><input id="videoRefImages" type="file" accept="image/*" multiple><label>动作 / 镜头参考视频（最多 3 个）</label><input id="videoRefVideos" type="file" accept="video/*" multiple><label>音频参考（最多 3 个）</label><input id="videoRefAudios" type="file" accept="audio/*" multiple></div>' +
-  '<div class="video-actions"><button class="primary" id="submitVideoJob">✦ 提交 H3 生成任务</button><button class="secondary" id="fillVideoFromBoard">从分镜填充</button></div><div id="videoStudioStatus" class="status-message"></div>' +
+  '<div class="video-actions"><button class="primary" id="submitVideoJob">✦ 提交 H3 生成任务</button><button class="secondary" id="fillVideoFromBoard">从分镜填充</button><button class="secondary" id="batchStoryboardVideos">批量提交未生成分镜</button></div><div id="videoStudioStatus" class="status-message"></div><div id="videoBatchStatus" class="status-message"></div>' +
   '<p class="notice">生成会消耗 AutoDL GPU 运行时间。首帧/尾帧用于 FL2VA；角色图片、视频和音频参考用于 Ref2VA。请先在设置页配置网关 URL 与 Token。</p></section>' +
   '<section class="video-jobs"><div class="gallery-heading"><div><h2>项目视频任务</h2><p>' + jobs.length + ' 个任务 · 自动刷新进度</p></div></div><div id="videoJobList">' + (jobs.length ? jobs.slice().reverse().map(jobCard).join('') : '<div class="hint-card">尚无视频任务。选择一个分镜开始生成。</div>') + '</div></section></div>';
 }
@@ -164,6 +164,43 @@ export function bindVideoStudio(project, state, helpers) {
       if(['queued','running'].includes(job.status))setTimeout(tick,interval);
     } catch(error){status.textContent='任务提交失败：'+error.message;}
     finally{button.disabled=false;button.textContent='✦ 提交 H3 生成任务';}
+  });
+  $('#batchStoryboardVideos').addEventListener('click',async()=>{
+    const button=$('#batchStoryboardVideos'),status=$('#videoBatchStatus');
+    const boards=project.storyboard||[];
+    if(!boards.length)return helpers.toast('请先生成分镜');
+    if(!settings.videoGatewayUrl||!settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
+    const pending=boards.map((board,index)=>({board,index})).filter(({board,index})=>{
+      const key=String(board.id||index+1);
+      return !(project.videoJobs||[]).some(job=>String(job.storyboard_id||job.storyboard_index||'')===key&&['queued','running','succeeded'].includes(job.status));
+    });
+    if(!pending.length)return helpers.toast('所有分镜都已有排队、生成中或成功的视频任务');
+    button.disabled=true;let succeeded=0,failed=0;
+    try{
+      for(let i=0;i<pending.length;i++){
+        const {board,index}=pending[i];
+        status.textContent='正在提交分镜 '+(index+1)+'（'+(i+1)+'/'+pending.length+'）…';
+        try{
+          const raw=String(board.video_prompt||[board.visual,board.action,board.expression,board.camera,board.composition,board.lighting,board.continuity].filter(Boolean).join('；')).trim();
+          if(raw.length<3)throw new Error('分镜缺少可用的视频提示词');
+          const durationMatch=String(board.duration||'5').match(/[0-9]+(?:\\.[0-9]+)?/);
+          const duration=Math.max(4,Math.min(15,Number(durationMatch?.[0]||5)));
+          const ratio=board.aspect_ratio||'16:9';
+          const negative=board.video_negative_prompt||board.negative_prompt||'flicker, jitter, identity drift, deformed anatomy, extra limbs, text, watermark';
+          const info=await enhanceVideoPrompt(raw,negative,board,duration,ratio);
+          const requestData={workflow:'fl2va',prompt:info.prompt,negative_prompt:info.negative_prompt||negative,duration_seconds:duration,aspect_ratio:ratio,seed:-1,project_id:project.id,storyboard_id:String(board.id||index+1)};
+          const form=new FormData();form.append('request_json',JSON.stringify(requestData));
+          const response=await request(settings.videoSubmitPath||'/api/v1/video/jobs',{method:'POST',body:form});
+          const created=await response.json();
+          const job={...created,title:'镜头 '+String(index+1).padStart(2,'0')+' · '+(board.title||board.scene||''),storyboard_id:String(board.id||index+1),storyboard_index:index,duration_seconds:duration,aspect_ratio:ratio,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,continuity_lock:info.continuity_lock||'',action_timeline:info.action_timeline||'',camera_plan:info.camera_plan||'',audio_direction:info.audio_direction||'',workflow:'fl2va',progress:0,stage:'queued'};
+          project.videoJobs=project.videoJobs||[];project.videoJobs.push(job);await persistJobs();succeeded++;
+          status.textContent='已提交 '+succeeded+'/'+pending.length+'，失败 '+failed+'；当前镜头 '+(index+1)+' 已进入队列。';
+        }catch(error){failed++;status.textContent='镜头 '+(index+1)+' 提交失败：'+error.message+'。继续处理后续分镜…';}
+      }
+      status.textContent='批量提交结束：成功 '+succeeded+' 个，失败 '+failed+' 个。视频任务将在 AutoDL 队列中执行。';
+      const list=$('#videoJobList');if(list){list.innerHTML=(project.videoJobs||[]).slice().reverse().map(jobCard).join('');bindJobButtons();}
+      if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);
+    }finally{button.disabled=false;}
   });
   const interval=Math.max(2000,Number(settings.videoPollInterval||5000));
   const tick=async()=>{await refreshJobs();if((project.videoJobs||[]).some(j=>['queued','running'].includes(j.status)))setTimeout(tick,interval);};
