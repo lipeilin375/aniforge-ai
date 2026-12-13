@@ -364,6 +364,13 @@ class RenderClip(BaseModel):
     out_point: float = Field(gt=0)
 
 
+class RenderAudioTrack(BaseModel):
+    asset_id: str = Field(min_length=8, max_length=128)
+    start: float = Field(default=0, ge=0)
+    source_in: float = Field(default=0, ge=0)
+    duration: float = Field(gt=0, le=1800)
+    volume: float = Field(default=1, ge=0, le=2)
+
 class RenderSubtitle(BaseModel):
     start: float = Field(ge=0)
     end: float = Field(gt=0)
@@ -373,10 +380,32 @@ class RenderSubtitle(BaseModel):
 class RenderRequest(BaseModel):
     clips: list[RenderClip] = Field(min_length=1, max_length=MAX_RENDER_CLIPS)
     subtitles: list[RenderSubtitle] = Field(default=[], max_length=2000)
+    audio_tracks: list[RenderAudioTrack] = Field(default=[], max_length=32)
+    audio_tracks: list[RenderAudioTrack] = Field(default=[], max_length=32)
     aspect_ratio: str = Field(default="9:16", pattern="^(16:9|9:16|1:1|4:3|3:4)$")
     fps: int = Field(default=24, ge=12, le=60)
     burn_subtitles: bool = False
 
+
+AUDIO_ASSET_DIR = DATA_DIR / "audio-assets"
+MAX_AUDIO_ASSET_MB = max(1, int(os.getenv("MAX_AUDIO_ASSET_MB", "100")))
+ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
+
+@app.post("/api/v1/audio/assets", dependencies=[Depends(auth)])
+async def upload_audio_asset(file: UploadFile = File(...)) -> dict:
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in ALLOWED_AUDIO_EXTENSIONS:
+        raise HTTPException(415, "Supported audio formats: WAV, MP3, M4A, AAC, FLAC, OGG")
+    data = await file.read(MAX_AUDIO_ASSET_MB * 1024 * 1024 + 1)
+    if not data:
+        raise HTTPException(422, "Audio file is empty")
+    if len(data) > MAX_AUDIO_ASSET_MB * 1024 * 1024:
+        raise HTTPException(413, f"Audio file exceeds {MAX_AUDIO_ASSET_MB} MB")
+    asset_id = uuid.uuid4().hex
+    AUDIO_ASSET_DIR.mkdir(parents=True, exist_ok=True)
+    path = AUDIO_ASSET_DIR / f"{asset_id}{suffix}"
+    path.write_bytes(data)
+    return {"asset_id": asset_id, "filename": Path(file.filename or path.name).name, "size_bytes": len(data), "mime_type": mimetypes.guess_type(path.name)[0] or "application/octet-stream"}
 
 def init_render_db() -> None:
     with db() as conn:
@@ -488,6 +517,37 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
         concat_file.write_text("".join(f"file '{path.as_posix()}'\\n" for path in normalized), encoding="utf-8")
         merged = work_dir / "merged.mp4"
         await run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(merged)])
+        audio_tracks = [track for track in payload.audio_tracks if track.duration > 0 and track.volume > 0]
+        audio_ready = merged
+        if audio_tracks:
+            update_render(render_id, stage="mixing_audio", progress=84)
+            ffmpeg_args = ["-i", str(merged)]
+            filters = []
+            labels = []
+            for index, track in enumerate(audio_tracks):
+                matches = list(AUDIO_ASSET_DIR.glob(f"{track.asset_id}.*"))
+                if len(matches) != 1 or not matches[0].is_file() or matches[0].suffix.lower() not in ALLOWED_AUDIO_EXTENSIONS:
+                    raise RuntimeError(f"Audio asset not found or invalid: {track.asset_id}")
+                ffmpeg_args.extend(["-i", str(matches[0])])
+                delay_ms = max(0, round(track.start * 1000))
+                label = f"a{index}"
+                filters.append(
+                    f"[{index + 1}:a]atrim=start={track.source_in}:duration={track.duration},"
+                    f"asetpts=PTS-STARTPTS,volume={track.volume},adelay={delay_ms}|{delay_ms},"
+                    f"apad=whole_dur={total_duration}[{label}]"
+                )
+                labels.append(f"[{label}]")
+            filters.append(
+                "".join(labels) + f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0,"
+                f"atrim=duration={total_duration},asetpts=PTS-STARTPTS[aout]"
+            )
+            audio_ready = work_dir / "with-audio.mp4"
+            ffmpeg_args.extend([
+                "-filter_complex", ";".join(filters), "-map", "0:v:0", "-map", "[aout]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                "-movflags", "+faststart", str(audio_ready)
+            ])
+            await run_ffmpeg(ffmpeg_args)
         output = RENDER_DIR / f"{render_id}.mp4"
         valid_subtitles = [s for s in payload.subtitles if s.end > s.start and s.text.strip()]
         if valid_subtitles:
@@ -497,9 +557,9 @@ async def process_render(render_id: str, payload: RenderRequest) -> None:
                 f"{index}\\n{srt_timestamp(item.start)} --> {srt_timestamp(item.end)}\\n{item.text.replace(chr(13), '').strip()}"
                 for index, item in enumerate(valid_subtitles, 1)
             ) + "\n", encoding="utf-8")
-            await run_ffmpeg(["-i", str(merged), "-i", str(srt), "-map", "0:v:0", "-map", "1:0", "-c:v", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=chi", "-movflags", "+faststart", str(output)])
+            await run_ffmpeg(["-i", str(audio_ready), "-i", str(srt), "-map", "0:v:0", "-map", "0:a?", "-map", "1:0", "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "language=chi", "-movflags", "+faststart", str(output)])
         else:
-            merged.replace(output)
+            audio_ready.replace(output)
         update_render(render_id, status="succeeded", stage="complete", progress=100, output_path=str(output), output_name=f"aniforge-{render_id[:8]}.mp4")
     except Exception as exc:
         update_render(render_id, status="failed", stage="failed", error=str(exc)[:3000])
