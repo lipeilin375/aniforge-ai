@@ -32,7 +32,7 @@ Keep ComfyUI bound to 127.0.0.1:8188. Put h3-fl2va-api.json and h3-ref2va-api.js
 
 `request_json` fields: `workflow` (`fl2va` or `ref2va`), `prompt`, `negative_prompt`, `duration_seconds` (4–15), `aspect_ratio`, `seed` (-1 for random), `project_id`, `storyboard_id`.
 
-Ref2VA accepts up to 9 images, 3 videos and 3 audio clips. The selected ComfyUI workflow must expose corresponding input nodes and `H3_INPUT_MAP` entries before those files can be consumed. The gateway uploads media to ComfyUI and injects the returned input filename for mapped nodes.
+Ref2VA accepts up to 9 images, 3 videos and 3 audio clips. The selected ComfyUI workflow must expose corresponding input nodes and `H3_INPUT_MAP` entries before those files can be consumed. A map entry can target one `[node_id, input_name]` pair, or a list of such pairs to distribute multiple reference files across multiple Load* nodes. The gateway uploads media to ComfyUI and injects the returned input filename(s). Per-file upload size defaults to 100 MB and combined upload size defaults to 300 MB.
 
 ## Security and operations
 
