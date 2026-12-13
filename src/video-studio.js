@@ -191,6 +191,7 @@ export function bindVideoStudio(project, state, helpers) {
           const info=await enhanceVideoPrompt(raw,negative,board,duration,ratio);
           const linkedAssets=assetsForBoard(board),referenceImages=[];
           for(const asset of linkedAssets){
+            if(referenceImages.length>=9)break;
             if(!asset.reference_image_id)continue;
             const image=(project.generatedImages||[]).find(item=>item.id===asset.reference_image_id);
             if(!image?.src)continue;
