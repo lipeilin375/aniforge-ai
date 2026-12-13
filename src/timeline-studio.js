@@ -1,11 +1,12 @@
 const $ = (s) => document.querySelector(s);
 const esc = (v='') => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => Math.max(0, Number(v) || 0);
-const ensure = p => { p.timeline=p.timeline||{clips:[],subtitles:[]};p.timeline.clips=p.timeline.clips||[];p.timeline.subtitles=p.timeline.subtitles||[];return p.timeline; };
+const ensure = p => { p.timeline=p.timeline||{clips:[],subtitles:[],audio_tracks:[]};p.timeline.clips=p.timeline.clips||[];p.timeline.subtitles=p.timeline.subtitles||[];p.timeline.audio_tracks=p.timeline.audio_tracks||[];return p.timeline; };
 const total = clips => clips.reduce((s,c)=>s+num(c.duration),0);
 const time = v => {const n=Math.round(num(v)*1000),h=Math.floor(n/3600000),m=Math.floor(n%3600000/60000),s=Math.floor(n%60000/1000),ms=n%1000;return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')+','+String(ms).padStart(3,'0');};
 const saveFile = (name,text,type='application/json') => {const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 const clipMarkup = (c,i,count) => '<article class="timeline-clip"><div class="timeline-index">'+String(i+1).padStart(2,'0')+'</div><div class="timeline-clip-main"><div class="timeline-clip-title"><b>'+esc(c.title||'镜头 '+(i+1))+'</b><span>'+esc(c.job_id)+'</span></div><div class="timeline-clip-fields"><label>片段名称<input data-clip-title="'+i+'" value="'+esc(c.title||'')+'"></label><label>源视频入点（秒）<input type="number" min="0" step="0.1" data-clip-in="'+i+'" value="'+esc(c.in_point||0)+'"></label><label>剪辑时长（秒）<input type="number" min="0.1" max="300" step="0.1" data-clip-duration="'+i+'" value="'+esc(c.duration||5)+'"></label></div><div class="timeline-clip-actions"><button class="secondary" data-clip-preview="'+i+'">预览</button><button class="secondary" data-clip-up="'+i+'" '+(i===0?'disabled':'')+'>上移</button><button class="secondary" data-clip-down="'+i+'" '+(i===count-1?'disabled':'')+'>下移</button><button class="text-button" data-clip-remove="'+i+'">移除</button></div></div></article>';
+const audioMarkup = (a,i) => '<div class="subtitle-row audio-track-row"><label>音频素材<input value="'+esc(a.filename||'音频 '+(i+1))+'" disabled></label><label>时间线起点（秒）<input type="number" min="0" step="0.1" data-audio-start="'+i+'" value="'+esc(a.start||0)+'"></label><label>源音频入点（秒）<input type="number" min="0" step="0.1" data-audio-in="'+i+'" value="'+esc(a.source_in||0)+'"></label><label>使用时长（秒）<input type="number" min="0.1" step="0.1" data-audio-duration="'+i+'" value="'+esc(a.duration||10)+'"></label><label>音量（0-2）<input type="number" min="0" max="2" step="0.05" data-audio-volume="'+i+'" value="'+esc(a.volume??1)+'"></label><button class="text-button" data-audio-remove="'+i+'">删除</button></div>';
 const subMarkup = (s,i) => '<div class="subtitle-row"><label>开始秒数<input type="number" min="0" step="0.1" data-sub-start="'+i+'" value="'+esc(s.start||0)+'"></label><label>结束秒数<input type="number" min="0" step="0.1" data-sub-end="'+i+'" value="'+esc(s.end||0)+'"></label><label class="subtitle-copy">字幕内容<input data-sub-text="'+i+'" value="'+esc(s.text||'')+'" placeholder="输入对白或旁白"></label><button class="text-button" data-sub-remove="'+i+'">删除</button></div>';
 export function renderTimelineStudio(project){
  if(!project)return '<div class="empty-state"><h1>剪辑时间线</h1><p>先创建项目，再编排视频镜头。</p></div>';
@@ -20,7 +21,7 @@ export function bindTimelineStudio(project,state,helpers){
  if(!project)return;const t=ensure(project),jobs=project.videoJobs||[],videos=project.generatedVideos||[];let objectUrl=null;
  const save=async()=>{project.updated_at=new Date().toLocaleString();await helpers.persist(project);};
  const summary=()=>{const el=document.querySelector('.timeline-summary');if(el)el.innerHTML='<div><small>时间线总时长</small><b>'+total(t.clips).toFixed(1)+' 秒</b></div><div><small>字幕条目</small><b>'+t.subtitles.length+'</b></div><div><small>可用视频素材</small><b>'+videos.filter(v=>jobs.some(j=>j.job_id===v.job_id)).length+'</b></div>';};
- const draw=()=>{const c=$('#timelineClipList'),s=$('#subtitleList');if(c)c.innerHTML=t.clips.length?t.clips.map((v,i)=>clipMarkup(v,i,t.clips.length)).join(''):'<div class="hint-card">还没有片段。</div>';if(s)s.innerHTML=t.subtitles.length?t.subtitles.map(subMarkup).join(''):'<div class="hint-card">暂无字幕。</div>';summary();bindRows();};
+ const draw=()=>{const c=$('#timelineClipList'),s=$('#subtitleList'),a=$('#audioTrackList');if(a)a.innerHTML=t.audio_tracks.length?t.audio_tracks.map(audioMarkup).join(''):'<div class="hint-card">暂无音频。</div>';if(c)c.innerHTML=t.clips.length?t.clips.map((v,i)=>clipMarkup(v,i,t.clips.length)).join(''):'<div class="hint-card">还没有片段。</div>';if(s)s.innerHTML=t.subtitles.length?t.subtitles.map(subMarkup).join(''):'<div class="hint-card">暂无字幕。</div>';summary();bindRows();};
  async function preview(i){
   const clip=t.clips[i],job=jobs.find(j=>j.job_id===clip?.job_id);if(!job)return helpers.toast('找不到对应的视频任务');
   const status=$('#timelinePreviewStatus'),player=$('#timelinePlayer');status.textContent='正在加载视频…';
@@ -36,12 +37,25 @@ export function bindTimelineStudio(project,state,helpers){
   document.querySelectorAll('[data-clip-in]').forEach(e=>e.onchange=async()=>{const c=t.clips[Number(e.dataset.clipIn)],n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('入点不能小于 0');c.in_point=n;await save();});
   document.querySelectorAll('[data-clip-title]').forEach(e=>e.onchange=async()=>{t.clips[Number(e.dataset.clipTitle)].title=e.value.trim();await save();});
   document.querySelectorAll('[data-clip-duration]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<=0)return helpers.toast('时长必须大于 0');t.clips[Number(e.dataset.clipDuration)].duration=Math.min(300,n);await save();summary();});
+  document.querySelectorAll('[data-audio-start]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('音频起点不能小于 0');t.audio_tracks[Number(e.dataset.audioStart)].start=n;await save();});
+  document.querySelectorAll('[data-audio-in]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0)return helpers.toast('源音频入点不能小于 0');t.audio_tracks[Number(e.dataset.audioIn)].source_in=n;await save();});
+  document.querySelectorAll('[data-audio-duration]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<=0)return helpers.toast('音频时长必须大于 0');t.audio_tracks[Number(e.dataset.audioDuration)].duration=n;await save();});
+  document.querySelectorAll('[data-audio-volume]').forEach(e=>e.onchange=async()=>{const n=Number(e.value);if(!Number.isFinite(n)||n<0||n>2)return helpers.toast('音量范围为 0 到 2');t.audio_tracks[Number(e.dataset.audioVolume)].volume=n;await save();});
+  document.querySelectorAll('[data-audio-remove]').forEach(b=>b.onclick=async()=>{t.audio_tracks.splice(Number(b.dataset.audioRemove),1);await save();draw();});
   document.querySelectorAll('[data-sub-start]').forEach(e=>e.onchange=async()=>{t.subtitles[Number(e.dataset.subStart)].start=num(e.value);await save();});
   document.querySelectorAll('[data-sub-end]').forEach(e=>e.onchange=async()=>{t.subtitles[Number(e.dataset.subEnd)].end=num(e.value);await save();});
   document.querySelectorAll('[data-sub-text]').forEach(e=>e.onchange=async()=>{t.subtitles[Number(e.dataset.subText)].text=e.value;await save();});
   document.querySelectorAll('[data-sub-remove]').forEach(e=>e.onclick=async()=>{t.subtitles.splice(Number(e.dataset.subRemove),1);await save();draw();});
  }
  $('#timelineAddClip').onclick=async()=>{const id=$('#timelineVideoSelect').value;if(!id)return helpers.toast('请选择视频素材');const v=videos.find(x=>x.job_id===id),j=jobs.find(x=>x.job_id===id);if(!v||!j)return helpers.toast('素材记录不完整');if(t.clips.some(x=>x.job_id===id))return helpers.toast('该视频已在时间线上');t.clips.push({id:crypto.randomUUID(),job_id:id,title:v.title||j.title||'新镜头',in_point:0,duration:Number(j.duration_seconds||j.duration||5),source:v.download_path||''});await save();draw();helpers.toast('已添加到时间线');};
+ $('#timelineUploadAudio').onclick=async()=>{
+  const file=$('#timelineAudioFile').files?.[0];if(!file)return helpers.toast('请先选择音频文件');
+  if(!state.settings.videoGatewayUrl||!state.settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
+  const button=$('#timelineUploadAudio');button.disabled=true;
+  try{const form=new FormData();form.append('file',file);const base=state.settings.videoGatewayUrl.replace(/\/$/,'');const response=await fetch(base+'/api/v1/audio/assets',{method:'POST',headers:{Authorization:'Bearer '+state.settings.videoApiToken},body:form});if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,300));const asset=await response.json();t.audio_tracks.push({id:crypto.randomUUID(),asset_id:asset.asset_id,filename:asset.filename,start:0,source_in:0,duration:Math.max(0.1,total(t.clips)||10),volume:1});await save();draw();$('#timelineAudioFile').value='';helpers.toast('音频已上传并添加到时间线');}
+  catch(error){helpers.toast('音频上传失败：'+error.message);}
+  finally{button.disabled=false;}
+ };
  $('#addSubtitle').onclick=async()=>{t.subtitles.push({id:crypto.randomUUID(),start:0,end:3,text:''});await save();draw();};
 
  const renderButton=$('#renderTimeline');
@@ -52,7 +66,7 @@ export function bindTimelineStudio(project,state,helpers){
   const base=state.settings.videoGatewayUrl.replace(/\/$/,'');
   const request=async(path,options={})=>{const response=await fetch(base+'/'+path.replace(/^\//,''),{...options,headers:{Authorization:'Bearer '+state.settings.videoApiToken,...(options.headers||{})}});if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,500));return response;};
   try{
-   const payload={clips:t.clips.map(c=>({job_id:c.job_id,in_point:num(c.in_point),out_point:num(c.in_point)+num(c.duration)})),subtitles:t.subtitles.filter(x=>String(x.text||'').trim()&&num(x.end)>num(x.start)),aspect_ratio:$('#renderAspectRatio').value,fps:24};
+   const payload={clips:t.clips.map(c=>({job_id:c.job_id,in_point:num(c.in_point),out_point:num(c.in_point)+num(c.duration)})),subtitles:t.subtitles.filter(x=>String(x.text||'').trim()&&num(x.end)>num(x.start)),aspect_ratio:$('#renderAspectRatio').value,fps:24,audio_tracks:t.audio_tracks.map(a=>({asset_id:a.asset_id,start:num(a.start),source_in:num(a.source_in),duration:num(a.duration),volume:Math.max(0,Math.min(2,Number(a.volume??1)))}))};
    const created=await (await request('/api/v1/render/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
    status.textContent='渲染任务已创建：'+created.render_id+'。正在处理视频片段…';
    let result;
