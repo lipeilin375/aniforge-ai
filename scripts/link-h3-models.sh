@@ -24,12 +24,16 @@ link_model() {
 
   target="$COMFYUI_DIR/models/$subdir/$filename"
   mkdir -p "$(dirname "$target")"
-  if [[ -e "$target" || -L "$target" ]]; then
+  if [[ -e "$target" ]]; then
     if [[ -L "$target" && "$(readlink -f "$target" 2>/dev/null || true)" == "$(readlink -f "$source")" ]]; then
       echo "OK      $filename (already linked)"
-      return 0
+    else
+      echo "EXISTS  $target (left untouched)"
     fi
-    echo "SKIPPED $target already exists; refusing to overwrite it." >&2
+    return 0
+  fi
+  if [[ -L "$target" ]]; then
+    echo "BROKEN  $target is a broken symlink; refusing to replace it automatically." >&2
     return 1
   fi
 
