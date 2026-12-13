@@ -63,6 +63,6 @@ jobs:
       - name: Test gateway validation and render manifests
         working-directory: source
         run: pytest -q services/h3-gateway/tests
-      - name: Validate AutoDL model-link helper
+      - name: Validate AutoDL deployment scripts
         working-directory: source
-        run: bash -n scripts/link-h3-models.sh
+        run: bash -n scripts/link-h3-models.sh scripts/autodl/*.sh
