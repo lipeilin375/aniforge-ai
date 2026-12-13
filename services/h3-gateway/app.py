@@ -103,26 +103,24 @@ def set_path(root: dict, path: list[str], value: Any) -> None:
     root[node_id]["inputs"][input_name] = value
 
 
-async def upload_to_comfy(file: UploadFile, client: httpx.AsyncClient) -> dict:
-    suffix = Path(file.filename or "upload.bin").suffix.lower()
+async def upload_to_comfy(file: Path, client: httpx.AsyncClient) -> dict:
+    suffix = file.suffix.lower()
     allowed = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".wav", ".mp3", ".flac"}
     if suffix not in allowed:
         raise HTTPException(415, f"Unsupported upload extension: {suffix}")
-    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
-    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, "Upload exceeds configured size limit")
+    data = file.read_bytes()
     safe_name = f"{uuid.uuid4().hex}{suffix}"
     response = await client.post(
         f"{COMFY_URL}/upload/image",
-        files={"image": (safe_name, data, file.content_type or "application/octet-stream")},
+        files={"image": (safe_name, data, "application/octet-stream")},
         data={"type": "input", "overwrite": "true"},
     )
     response.raise_for_status()
     return response.json()
 
 
-async def process_job(job_id: str, payload: JobRequest, first_frame: UploadFile | None, last_frame: UploadFile | None,
-                      reference_images: list[UploadFile], reference_videos: list[UploadFile], reference_audios: list[UploadFile]) -> None:
+async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None, last_frame: Path | None,
+                      reference_images: list[Path], reference_videos: list[Path], reference_audios: list[Path]) -> None:
     async with semaphore:
         try:
             update_job(job_id, status="running", stage="preparing", progress=3)
@@ -229,6 +227,26 @@ async def create_job(
         raise HTTPException(422, "Use reference_images for Ref2VA inputs")
     if len(reference_images) > 9 or len(reference_videos) > 3 or len(reference_audios) > 3:
         raise HTTPException(422, "Ref2VA accepts at most 9 images, 3 videos, and 3 audio clips")
+    async def stage_upload(file: UploadFile | None) -> Path | None:
+        if file is None:
+            return None
+        suffix = Path(file.filename or "upload.bin").suffix.lower()
+        allowed = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".wav", ".mp3", ".flac"}
+        if suffix not in allowed:
+            raise HTTPException(415, f"Unsupported upload extension: {suffix}")
+        data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+        if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(413, "Upload exceeds configured size limit")
+        INPUT_DIR.mkdir(parents=True, exist_ok=True)
+        path = INPUT_DIR / (uuid.uuid4().hex + suffix)
+        path.write_bytes(data)
+        return path
+
+    staged_first = await stage_upload(first_frame)
+    staged_last = await stage_upload(last_frame)
+    staged_images = [p for p in [await stage_upload(f) for f in reference_images] if p]
+    staged_videos = [p for p in [await stage_upload(f) for f in reference_videos] if p]
+    staged_audios = [p for p in [await stage_upload(f) for f in reference_audios] if p]
     job_id = uuid.uuid4().hex
     now = utcnow()
     with db() as conn:
@@ -236,7 +254,7 @@ async def create_job(
             "INSERT INTO jobs(job_id,project_id,storyboard_id,workflow,status,progress,stage,prompt,negative_prompt,seed,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (job_id, payload.project_id, payload.storyboard_id, payload.workflow, "queued", 0, "queued", payload.prompt, payload.negative_prompt, payload.seed, now, now),
         )
-    task = asyncio.create_task(process_job(job_id, payload, first_frame, last_frame, reference_images, reference_videos, reference_audios))
+    task = asyncio.create_task(process_job(job_id, payload, staged_first, staged_last, staged_images, staged_videos, staged_audios))
     tasks[job_id] = task
     return {"job_id": job_id, "status": "queued", "workflow": payload.workflow, "created_at": now}
 
