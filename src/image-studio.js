@@ -3,7 +3,7 @@ const join = (base,path) => (base||'').replace(/\/$/,'')+'/'+(path||'').replace(
 function headers(raw){const h=JSON.parse(raw||'{}');if(!h||Array.isArray(h)||typeof h!=='object')throw new Error('请求头必须是 JSON 对象');return h;}
 function tokens(v,p,n,seed){if(typeof v==='string'){if(v==='{{SEED}}')return Number(seed);return v.replaceAll('{{PROMPT}}',p).replaceAll('{{NEGATIVE_PROMPT}}',n).replaceAll('{{SEED}}',String(seed));}if(Array.isArray(v))return v.map(x=>tokens(x,p,n,seed));if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,tokens(x,p,n,seed)]));return v;}
 function toData(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
-function parseJson(text){const clean=String(text||'').replace(/^\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`$/,'').trim();try{return JSON.parse(clean);}catch(e){const a=clean.indexOf('{'),b=clean.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(clean.slice(a,b+1));throw new Error('增强模型未返回合法 JSON');}}
+function parseJson(text){const fence=String.fromCharCode(96).repeat(3);const clean=String(text||'').replace(new RegExp('^'+fence+'(?:json)?\\s*','i'),'').replace(new RegExp('\\s*'+fence+'$'),'').trim();try{return JSON.parse(clean);}catch(e){const a=clean.indexOf('{'),b=clean.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(clean.slice(a,b+1));throw new Error('增强模型未返回合法 JSON');}}
 export function renderImageStudio(project,state,esc){
  const images=project.generatedImages||[];
  const options=(project.storyboard||[]).map((b,i)=>'<option value="'+i+'">'+esc('镜头 '+(i+1)+' · '+(b.title||'未命名镜头'))+'</option>').join('');
