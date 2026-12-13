@@ -154,6 +154,8 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
                 raise RuntimeError(f"Workflow file missing: {workflow_file}")
             workflow = json.loads(workflow_file.read_text(encoding="utf-8"))
             mapping = INPUT_MAP.get(payload.workflow, {})
+            if "prompt" not in mapping:
+                raise RuntimeError(f"H3_INPUT_MAP is missing the required prompt input for {payload.workflow}")
             async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
                 values: dict[str, Any] = {
                     "prompt": payload.prompt,
