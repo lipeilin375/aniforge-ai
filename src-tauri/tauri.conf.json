@@ -10,22 +10,40 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{
-      "title": "AniForge AI · 漫工坊",
-      "width": 1440,
-      "height": 920,
-      "minWidth": 900,
-      "minHeight": 650,
-      "center": true,
-      "backgroundColor": "#101116"
-    }],
-    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https: http:; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http: https: data:;" }
+    "windows": [
+      {
+        "title": "AniForge AI · 漫工坊",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 900,
+        "minHeight": 650,
+        "center": true,
+        "backgroundColor": "#101116"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https: http:; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http: https: data:;"
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi", "dmg", "deb", "appimage"],
+    "targets": [
+      "nsis",
+      "msi",
+      "dmg",
+      "deb",
+      "appimage"
+    ],
     "category": "Productivity",
     "shortDescription": "AI 漫剧创作工作台",
-    "longDescription": "剧本、分镜、角色资产与 AI 模型一体化创作工作台"
+    "longDescription": "剧本、分镜、角色资产与 AI 模型一体化创作工作台",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png"
+    ]
   }
 }
