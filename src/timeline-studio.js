@@ -16,7 +16,7 @@ export function renderTimelineStudio(project){
  const opts=videos.map(v=>'<option value="'+esc(v.job_id)+'">'+esc(v.title||v.job_id)+'</option>').join('');
  return '<div class="page-heading"><div><div class="eyebrow">POST PRODUCTION / 07</div><h1>剪辑时间线</h1><p>编排 H3 镜头、管理对白字幕，并导出剪辑清单。</p></div><span class="tag">'+t.clips.length+' 个片段</span></div>'+
  '<div class="timeline-summary"><div><small>时间线总时长</small><b>'+total(t.clips).toFixed(1)+' 秒</b></div><div><small>字幕条目</small><b>'+t.subtitles.length+'</b></div><div><small>可用视频素材</small><b>'+videos.length+'</b></div></div>'+
- '<div class="timeline-layout"><section class="editor-card"><div class="video-section-title"><b>镜头轨道</b><small>从视频工坊已完成的任务中添加素材，可调整顺序与片段时长。</small></div><div class="timeline-add"><select id="timelineVideoSelect"><option value="">选择已完成的视频素材</option>'+opts+'</select><button class="primary" id="timelineAddClip" '+(videos.length?'':'disabled')+'>＋ 添加片段</button></div><div class="timeline-ruler"><span>00:00</span><span>播放顺序 / 片段时长</span><span>'+time(total(t.clips)).slice(0,8)+'</span></div><div id="timelineClipList" class="timeline-clip-list">'+(t.clips.length?t.clips.map((c,i)=>clipMarkup(c,i,t.clips.length)).join(''):'<div class="hint-card">还没有片段。先在视频工坊生成视频，再添加到时间线。</div>')+'</div><div class="divider-line"></div><div class="video-section-title"><b>角色对白与 AI 配音</b><small>为每句对白指定角色音色、语速、语气与时间线位置；生成后自动上传并加入下方音频轨道。</small></div><div id="dialogueList" class="dialogue-list">'+(t.dialogues.length?t.dialogues.map(dialogueMarkup).join(''):'<div class="hint-card">暂无对白。添加对白后可逐句生成角色配音。</div>')+'</div><div class="timeline-add"><button class="secondary" id="importScriptDialogues">从剧本提取对白</button><button class="secondary" id="addDialogue">＋ 添加角色对白</button></div><div class="divider-line"></div><div class="video-section-title"><b>音频轨道</b><small>上传对白、旁白或背景音乐，设置时间线位置、源入点、时长与音量；最终渲染时混入 MP4。</small></div><div class="timeline-add"><input id="timelineAudioFile" type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/aac,audio/flac,audio/ogg,.wav,.mp3,.m4a,.aac,.flac,.ogg"><button class="secondary" id="timelineUploadAudio">上传音频素材</button></div><div id="audioTrackList" class="subtitle-list">'+(t.audio_tracks.length?t.audio_tracks.map(audioMarkup).join(''):'<div class="hint-card">暂无音频。可上传对白、旁白或背景音乐。</div>')+'</div><div class="divider-line"></div><div class="video-section-title"><b>字幕轨道</b><small>时间以整条成片的秒数为准，可导出标准 SRT 字幕。</small></div><div id="subtitleList" class="subtitle-list">'+(t.subtitles.length?t.subtitles.map(subMarkup).join(''):'<div class="hint-card">暂无字幕。</div>')+'</div><button class="secondary" id="addSubtitle">＋ 添加字幕条目</button></section>'+
+ '<div class="timeline-layout"><section class="editor-card"><div class="video-section-title"><b>镜头轨道</b><small>从视频工坊已完成的任务中添加素材，可调整顺序与片段时长。</small></div><div class="timeline-add"><select id="timelineVideoSelect"><option value="">选择已完成的视频素材</option>'+opts+'</select><button class="primary" id="timelineAddClip" '+(videos.length?'':'disabled')+'>＋ 添加片段</button></div><div class="timeline-ruler"><span>00:00</span><span>播放顺序 / 片段时长</span><span>'+time(total(t.clips)).slice(0,8)+'</span></div><div id="timelineClipList" class="timeline-clip-list">'+(t.clips.length?t.clips.map((c,i)=>clipMarkup(c,i,t.clips.length)).join(''):'<div class="hint-card">还没有片段。先在视频工坊生成视频，再添加到时间线。</div>')+'</div><div class="divider-line"></div><div class="video-section-title"><b>角色对白与 AI 配音</b><small>为每句对白指定角色音色、语速、语气与时间线位置；生成后自动上传并加入下方音频轨道。</small></div><div id="dialogueList" class="dialogue-list">'+(t.dialogues.length?t.dialogues.map(dialogueMarkup).join(''):'<div class="hint-card">暂无对白。添加对白后可逐句生成角色配音。</div>')+'</div><div class="timeline-add"><button class="secondary" id="importScriptDialogues">从剧本提取对白</button><button class="secondary" id="addDialogue">＋ 添加角色对白</button><button class="secondary" id="generateAllDialogues">批量生成未完成配音</button></div><div class="divider-line"></div><div class="video-section-title"><b>音频轨道</b><small>上传对白、旁白或背景音乐，设置时间线位置、源入点、时长与音量；最终渲染时混入 MP4。</small></div><div class="timeline-add"><input id="timelineAudioFile" type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/aac,audio/flac,audio/ogg,.wav,.mp3,.m4a,.aac,.flac,.ogg"><button class="secondary" id="timelineUploadAudio">上传音频素材</button></div><div id="audioTrackList" class="subtitle-list">'+(t.audio_tracks.length?t.audio_tracks.map(audioMarkup).join(''):'<div class="hint-card">暂无音频。可上传对白、旁白或背景音乐。</div>')+'</div><div class="divider-line"></div><div class="video-section-title"><b>字幕轨道</b><small>时间以整条成片的秒数为准，可导出标准 SRT 字幕。</small></div><div id="subtitleList" class="subtitle-list">'+(t.subtitles.length?t.subtitles.map(subMarkup).join(''):'<div class="hint-card">暂无字幕。</div>')+'</div><button class="secondary" id="addSubtitle">＋ 添加字幕条目</button></section>'+
  '<section class="editor-card timeline-preview-panel"><div class="video-section-title"><b>镜头预览</b><small>按时间线顺序逐段预览，字幕按全片时间轴叠加。</small></div><div id="timelinePlayer" class="timeline-player"><div class="timeline-player-empty">选择一个片段开始预览。</div></div><div id="timelineSubtitleOverlay" class="timeline-subtitle-overlay"></div><div id="timelinePreviewStatus" class="status-message"></div><div class="divider-line"></div><div class="video-section-title"><b>导出</b><small>通过 AutoDL 网关的 FFmpeg 引擎拼接 MP4，字幕可封装为可开关字幕轨道。</small></div><label>成片画幅</label><select id="renderAspectRatio"><option value="9:16">竖屏 9:16</option><option value="16:9">横屏 16:9</option><option value="1:1">正方形 1:1</option><option value="4:3">横屏 4:3</option><option value="3:4">竖屏 3:4</option></select><div class="video-actions"><button class="primary" id="renderTimeline">✦ 渲染最终 MP4</button><button class="secondary" id="exportEditList">导出剪辑清单 JSON</button><button class="secondary" id="exportSrt">导出字幕 SRT</button></div><div id="renderStatus" class="status-message"></div><div id="renderOutput"></div></section></div>';
 }
 export function bindTimelineStudio(project,state,helpers){
@@ -71,12 +71,12 @@ export function bindTimelineStudio(project,state,helpers){
   await save();draw();helpers.toast('识别到 '+found.length+' 句对白，新增 '+added+' 句。请调整时间轴后生成配音。');
  };
  $('#addDialogue').onclick=async()=>{t.dialogues.push({id:crypto.randomUUID(),speaker:'',text:'',voice:state.settings.ttsDefaultVoice||'alloy',speed:1,start:0,instructions:'',status:'尚未生成'});await save();draw();};
- async function generateDialogue(index,button){
+ async function generateDialogue(index,button,silent=false){
   const d=t.dialogues[index],status=document.querySelector('[data-dialogue-status="'+index+'"]'),settings=state.settings;
-  if(!d.speaker?.trim())return helpers.toast('请填写角色名称');
-  if(!d.text?.trim())return helpers.toast('请填写对白内容');
-  if(!settings.ttsBaseUrl||!settings.ttsModel)return helpers.toast('请先在模型设置中配置 TTS 地址和模型');
-  if(!settings.videoGatewayUrl||!settings.videoApiToken)return helpers.toast('请先配置 AutoDL 视频网关，用于保存配音素材');
+  if(!d.speaker?.trim()){if(!silent)helpers.toast('请填写角色名称');return false;}
+  if(!d.text?.trim()){if(!silent)helpers.toast('请填写对白内容');return false;}
+  if(!settings.ttsBaseUrl||!settings.ttsModel){if(!silent)helpers.toast('请先在模型设置中配置 TTS 地址和模型');return false;}
+  if(!settings.videoGatewayUrl||!settings.videoApiToken){if(!silent)helpers.toast('请先配置 AutoDL 视频网关，用于保存配音素材');return false;}
   button.disabled=true;if(status)status.textContent='正在请求语音模型…';
   try{
    let custom={};try{custom=JSON.parse(settings.ttsHeaders||'{}');}catch{throw new Error('TTS 自定义请求头不是有效 JSON');}
@@ -97,10 +97,27 @@ export function bindTimelineStudio(project,state,helpers){
    const asset=await upload.json();
    t.audio_tracks.push({id:crypto.randomUUID(),asset_id:asset.asset_id,filename:d.speaker+' · '+d.text.slice(0,18),start:num(d.start),source_in:0,duration,volume:1,dialogue_id:d.id});
    d.status='已生成 · '+duration.toFixed(1)+' 秒';if(d.speaker)project.voiceProfiles[d.speaker]=d.voice||'alloy';
-   await save();draw();helpers.toast('角色配音已生成并加入音频轨道');
-  }catch(error){if(status)status.textContent='生成失败：'+error.message;helpers.toast('配音生成失败：'+error.message);}
+   await save();draw();if(!silent)helpers.toast('角色配音已生成并加入音频轨道');return true;
+  }catch(error){if(status)status.textContent='生成失败：'+error.message;if(!silent)helpers.toast('配音生成失败：'+error.message);return false;}
   finally{button.disabled=false;}
  }
+ $('#generateAllDialogues').onclick=async()=>{
+  const button=$('#generateAllDialogues');
+  if(!state.settings.ttsBaseUrl||!state.settings.ttsModel)return helpers.toast('请先在模型设置中配置 TTS 服务');
+  if(!state.settings.videoGatewayUrl||!state.settings.videoApiToken)return helpers.toast('请先配置 AutoDL 视频网关');
+  const pending=t.dialogues.map((d,index)=>({d,index})).filter(({d})=>!t.audio_tracks.some(a=>a.dialogue_id===d.id));
+  if(!pending.length)return helpers.toast('所有对白都已有配音');
+  button.disabled=true;let succeeded=0,failed=0;
+  try{
+   for(let i=0;i<pending.length;i++){
+    const {d,index}=pending[i];const status=document.querySelector('[data-dialogue-status="'+index+'"]');
+    if(status)status.textContent='批量生成 '+(i+1)+'/'+pending.length+'…';
+    const ok=await generateDialogue(index,{disabled:false},true);
+    if(ok)succeeded++;else failed++;
+   }
+   helpers.toast('批量配音完成：成功 '+succeeded+' 句，失败 '+failed+' 句');
+  }finally{button.disabled=false;}
+ };
  $('#timelineUploadAudio').onclick=async()=>{
   const file=$('#timelineAudioFile').files?.[0];if(!file)return helpers.toast('请先选择音频文件');
   if(!state.settings.videoGatewayUrl||!state.settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
