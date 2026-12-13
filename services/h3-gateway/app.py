@@ -35,6 +35,7 @@ cors_origins = [x.strip() for x in os.getenv("ANIFORGE_CORS_ORIGINS", "tauri://l
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_methods=["GET", "POST", "OPTIONS"], allow_headers=["Authorization", "Content-Type"])
 semaphore = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 tasks: dict[str, asyncio.Task] = {}
+staged_uploads: dict[str, list[Path]] = {}
 
 
 def utcnow() -> str:
@@ -236,7 +237,7 @@ async def process_job(job_id: str, payload: JobRequest, first_frame: Path | None
         except Exception as exc:
             update_job(job_id, status="failed", stage="failed", error=str(exc)[:2000])
         finally:
-            for staged in [first_frame, last_frame, *reference_images, *reference_videos, *reference_audios]:
+            for staged in staged_uploads.pop(job_id, [first_frame, last_frame, *reference_images, *reference_videos, *reference_audios]):
                 if staged:
                     staged.unlink(missing_ok=True)
             tasks.pop(job_id, None)
@@ -314,6 +315,7 @@ async def create_job(
             "INSERT INTO jobs(job_id,project_id,storyboard_id,workflow,status,progress,stage,prompt,negative_prompt,seed,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (job_id, payload.project_id, payload.storyboard_id, payload.workflow, "queued", 0, "queued", payload.prompt, payload.negative_prompt, payload.seed, now, now),
         )
+    staged_uploads[job_id] = staged_paths
     task = asyncio.create_task(process_job(job_id, payload, staged_first, staged_last, staged_images, staged_videos, staged_audios))
     tasks[job_id] = task
     return {"job_id": job_id, "status": "queued", "workflow": payload.workflow, "created_at": now}
@@ -355,6 +357,11 @@ async def cancel_job(job_id: str) -> dict:
     task = tasks.get(job_id)
     if task and row["status"] == "queued":
         task.cancel()
+        # A task waiting on the semaphore has not entered process_job's inner
+        # finally block yet, so the cancel endpoint owns this staged-file cleanup.
+        for staged in staged_uploads.pop(job_id, []):
+            staged.unlink(missing_ok=True)
+        tasks.pop(job_id, None)
         update_job(job_id, status="cancelled", stage="cancelled", error="Cancelled by user")
         return {"job_id": job_id, "status": "cancelled"}
     raise HTTPException(409, "Job is already running; ComfyUI interruption is global and is not triggered to avoid cancelling other users' jobs")
