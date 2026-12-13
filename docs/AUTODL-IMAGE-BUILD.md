@@ -64,15 +64,7 @@ COMFYUI_REF=master bash scripts/autodl/setup-autodl.sh
 先确定已有权重路径，并确认文件可读：
 
 ```bash
-find /root/autodl-tmp /root -type f \\( \
-  -name 'minimax_h3_fl2va_pruned_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_fl2va_pruned_fp8_scaled.safetensors' -o \
-  -name 'minimax_h3_fl2va_pruned_w6a8.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_int8_convrot.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_fp8_scaled.safetensors' -o \
-  -name 'minimax_h3_ref2va_pruned_w6a8.safetensors' -o \
-  -name 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' \\) 2>/dev/null
-```
+find /root/autodl-tmp /root -type f | grep -E '/(minimax_h3_.*\\.safetensors|qwen3vl_.*\\.safetensors)$'```
 
 假设已有权重都在 `/root/autodl-tmp/shared-models`，执行：
 
