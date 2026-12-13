@@ -81,7 +81,7 @@ async function aiGenerate(promptText,target,done){
     const response=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+state.settings.apiKey},body:JSON.stringify({model:state.settings.model,messages:[{role:'system',content:defaultPrompt},{role:'user',content:promptText}],temperature:0.7})});
     const data=await response.json();if(!response.ok)throw new Error(data.error?.message||'HTTP '+response.status);
     const value=data.choices?.[0]?.message?.content;if(!value)throw new Error('模型没有返回文本');
-    if(target==='__boards'){await done(value);}else if(done)await done(value);else if(target==='settingsStatus')status.textContent=value;else $( '#'+target).value=value;
+    if(target==='__boards'){await done(value);}else if(target==='settingsStatus')status.textContent=value;else { $('#'+target).value=value; if(done) await done(value); }
   }catch(e){if(status)status.textContent='请求失败：'+e.message;else alert('AI 请求失败：'+e.message);}
   finally{if(el){el.disabled=false;el.textContent=old;}}
 }
