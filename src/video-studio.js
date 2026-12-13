@@ -59,6 +59,8 @@ export function bindVideoStudio(project, state, helpers) {
     finally {button.disabled=false;button.textContent='✦ 增强提示词预览';}
   });
   $('#videoBoard').addEventListener('change', () => { if ($('#videoBoard').value !== '') fillBoard(); });
+  $('#videoPrompt').addEventListener('input',()=>{lastPromptInfo=null;$('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';});
+  $('#videoNegative').addEventListener('input',()=>{lastPromptInfo=null;$('#videoFinalPrompt').value='';$('#videoFinalNegative').value='';});
   function parseModelJson(value) {
     const cleaned=String(value||'').replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
     try{return JSON.parse(cleaned);}catch(_){}
