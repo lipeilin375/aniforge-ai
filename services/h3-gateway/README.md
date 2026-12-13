@@ -4,18 +4,23 @@ FastAPI gateway for an AutoDL-hosted ComfyUI MiniMax H3 instance. It provides au
 
 ## Install
 
+The following example clones the feature branch containing this gateway. After the PR is merged, replace the branch name with main.
+
 ```bash
+cd /root/autodl-tmp
+git clone --depth 1 --branch feature/ai-image-studio https://github.com/lipeilin375/aniforge-ai.git
 cd /root/autodl-tmp/h3
 python -m venv .venv
 source .venv/bin/activate
-pip install -r /path/to/aniforge-ai/services/h3-gateway/requirements.txt
-cp /path/to/aniforge-ai/services/h3-gateway/.env.example .env
-# Edit .env: set a long token and map node IDs to your actual API workflow.
+pip install -r /root/autodl-tmp/aniforge-ai/services/h3-gateway/requirements.txt
+cp /root/autodl-tmp/aniforge-ai/services/h3-gateway/app.py ./app.py
+cp /root/autodl-tmp/aniforge-ai/services/h3-gateway/.env.example ./.env
+# Edit .env: generate a long random token and map node IDs to your actual API workflow.
 set -a; source .env; set +a
 uvicorn app:app --host 127.0.0.1 --port 8090
 ```
 
-From the repository root, run `cp services/h3-gateway/app.py /root/autodl-tmp/h3/app.py` and `cp services/h3-gateway/.env.example /root/autodl-tmp/h3/.env`. Edit the copied `.env`, then load it with `set -a; source /root/autodl-tmp/h3/.env; set +a` before launching Uvicorn. Keep ComfyUI bound to `127.0.0.1:8188`. Put `h3-fl2va-api.json` and `h3-ref2va-api.json` in the data disk `workflows/` directory. Workflow JSON must be ComfyUI **API format** and the node IDs in `H3_INPUT_MAP` must be checked against those exact files. The sample node IDs are placeholders, not universal IDs. The sample `negative_prompt` node is also illustrative. Set `ANIFORGE_CORS_ORIGINS` to the actual Tauri origins used by your build; never solve CORS by exposing the ComfyUI port.
+Keep ComfyUI bound to 127.0.0.1:8188. Put h3-fl2va-api.json and h3-ref2va-api.json in the data disk workflows/ directory. Workflow JSON must be ComfyUI **API format** and the node IDs in H3_INPUT_MAP must be checked against those exact files. The sample node IDs are placeholders, not universal IDs. The sample negative_prompt node is also illustrative. Set ANIFORGE_CORS_ORIGINS to the actual Tauri origins used by your build; never solve CORS by exposing the ComfyUI port.
 
 ## API
 
