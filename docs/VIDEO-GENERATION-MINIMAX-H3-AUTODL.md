@@ -76,8 +76,8 @@ export TMPDIR=/root/autodl-tmp/h3/tmp
 
 1. 从 AutoDL 控制台创建实例，先确认 GPU、驱动、数据盘挂载。
 2. 使用独立 Python 环境安装 ComfyUI，避免与 AniForge 或其他项目共用依赖。
-3. 按官方 MiniMax H3 ComfyUI 教程安装 H3 节点和依赖。
-4. 固定 ComfyUI commit、PyTorch/CUDA 组合、节点版本；不要在可用环境上直接执行无版本约束的全量升级。
+3. 按官方 MiniMax H3 ComfyUI 教程安装。基础 T2V/I2V/R2V 工作流要求 ComfyUI 0.30.0+；建议直接使用最新 Nightly，避免核心 H3 节点尚未进入 Stable 的情况。
+4. 如果选用 pruned_w6a8 权重，要求 ComfyUI 0.38.0+。固定 ComfyUI commit、PyTorch/CUDA 组合；不要在可用环境上直接执行无版本约束的全量升级。
 5. 先启动一次 ComfyUI，确认基础界面和 GPU 可用，再安装/加载 H3 工作流。
 
 硬件与环境检查：
@@ -97,16 +97,26 @@ PY
 
 ### 4.2 模型选择
 
-优先使用官方 ComfyUI 模型仓库 Comfy-Org/MiniMax-H3 中与当前 ComfyUI H3 节点匹配的量化权重。不要把所有精度、FL2VA/Ref2VA 变体全部下载到实例。
+优先从官方 ComfyUI H3 工作流模板弹出的模型下载器选择权重，或从 Comfy-Org/MiniMax-H3 手动下载。只下载当前工作流使用的 FL2VA / Ref2VA Transformer、文本编码器、视频 VAE 和音频 VAE，不要下载仓库中所有精度变体。
 
-建议首次验证只下载 FL2VA 所需的 Transformer、文本编码器、视频 VAE 与音频 VAE；确认输出后再补 Ref2VA 对应权重。官方原始仓库 MiniMaxAI/MiniMax-H3 提供 BF16 checkpoint；Comfy-Org 提供适配 ComfyUI 的单文件模型及不同精度版本。社区转换的 NVFP4/GGUF 等权重不是 MiniMax 官方原始发布物，必须核对转换说明和节点兼容性。
+官方 ComfyUI 指南列出的 Transformer 选择：
 
-参考仓库：
-- 原始权重与官方模型说明：MiniMaxAI/MiniMax-H3
-- ComfyUI 单文件权重：Comfy-Org/MiniMax-H3
-- 量化硬件选择参考：MiniMax-AI/awesome-minimax-h3-integration 的本地运行指南
+| 权重变体 | 文件大小参考 | 说明 |
+|---|---:|---|
+| pruned_w6a8 | 16 GB | 最小 INT8 路径，需 ComfyUI 0.38.0+ |
+| pruned_int8_convrot | 21 GB | 官方模板默认选项 |
+| pruned_fp8_scaled | 21 GB | FP8 量化版本 |
+| pruned_bf16 | 40 GB | 未量化 pruned |
+| bf16 | 66 GB | 完整 BF16 |
 
-下载前记录 Hugging Face repo、revision、具体文件名、文件大小和 SHA-256。只下载实际工作流需要的模型文件；模型缓存、权重与输出均放数据盘。不要依赖文档中长期不变的文件名，因仓库会增加精度和变体。
+FL2VA 与 Ref2VA 均有对应变体。视频 VAE、音频 VAE 也需要单独下载；官方模板使用 INT8 视频 VAE 与 FP32 音频 VAE。请优先使用模板推荐的配套文件，不要把旧版教程中的模型文件名直接套用到当前模型仓库。
+
+**AutoDL 选择建议：**
+- RTX 5090 32GB：先从 pruned_w6a8 或官方当前模板推荐的最小兼容量化权重开始，必要时启用 CPU offload；先用 0.4MP 草稿分辨率跑通，再逐步提高到约 1MP。
+- 48GB / 80GB 显存：可减少 offload，允许更高分辨率或更宽松的推理设置。
+- 不要只按 Transformer 文件大小估算显存。Qwen3-VL 文本编码器、视频/音频 VAE、激活与工作区同样占用显存和系统内存。
+
+下载前记录 Hugging Face repo、revision、具体文件名、文件大小和 SHA-256。只下载实际工作流需要的模型文件；模型缓存、权重与输出均放数据盘。
 
 ### 4.3 工作流
 
@@ -257,7 +267,7 @@ ComfyUI 启动参数与具体 H3 节点版本绑定，按官方 H3 ComfyUI 教�
 
 ## 10. 授权与内容安全
 
-部署前阅读 MiniMax H3 仓库当前 Community License 和 Acceptable Use Policy。官方当前说明要求：使用 H3 的商业产品在 UI 中显著标注 “MiniMax H3”；年收入超过 2,000 万美元的商业产品/服务需另行取得书面授权；向第三方提供托管服务时应实施合理内容安全措施。正式上线前应重新核对许可证最新版本。
+部署前阅读 MiniMax H3 当前 Community License 和 Acceptable Use Policy。按官方 ComfyUI H3 指南：使用自有硬件在美国、欧盟、英国或韩国进行商业用途，或年收入超过 2,000 万美元，需取得相应商业许可；其他地区且年收入低于该门槛的商业用途可能适用免费社区许可，但需在产品中标注 “Powered by MiniMax H3”。通过 Comfy Cloud 生成的内容另按其商业许可规则执行。正式上线前务必核对你所在地区、产品收入、输出使用地区和最新许可证，不要仅凭此摘要判断商业授权。
 
 ## 11. 官方资料与参考部署
 
