@@ -166,7 +166,7 @@ function settingsView(){const v=state.settings;const prompts=v.prompts||DEFAULT_
 <div id="settingsStatus" class="status-message"></div>
 <p class="notice">API Key 和自定义请求头保存在当前设备。云端生成会向所配置的服务发送提示词和图片请求。ComfyUI 固定种子只在工作流实际使用 {{SEED}} 时生效。</p>
 </div>`}
-async function createProject(){const title=prompt('给你的漫剧起个名字：','未命名漫剧');if(!title)return;const p={id:crypto.randomUUID(),title,logline:'',idea:'',script:'',storyboard:[],assets:[],updated_at:new Date().toLocaleString()};state.projects.unshift(p);state.current=p.id;await persist(p);render();}
+async function createProject(){const title=prompt('给你的漫剧起个名字：','未命名漫剧');if(!title)return;const p={id:crypto.randomUUID(),title,logline:'',idea:'',script:'',storyboard:[],assets:[],generatedImages:[],videoJobs:[],generatedVideos:[],updated_at:new Date().toLocaleString()};state.projects.unshift(p);state.current=p.id;await persist(p);render();}
 function bindView(){
   const p=activeProject();
   const on=(id,fn)=>{const e=$('#'+id);if(e)e.onclick=fn;};
