@@ -206,7 +206,7 @@ export function bindVideoStudio(project, state, helpers) {
           referenceImages.forEach(item=>form.append('reference_images',item.file));
           const response=await request(settings.videoSubmitPath||'/api/v1/video/jobs',{method:'POST',body:form});
           const created=await response.json();
-          const job={...created,title:'镜头 '+String(index+1).padStart(2,'0')+' · '+(board.title||board.scene||''),storyboard_id:String(board.id||index+1),storyboard_index:index,duration_seconds:duration,aspect_ratio:ratio,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,continuity_lock:info.continuity_lock||'',action_timeline:info.action_timeline||'',camera_plan:info.camera_plan||'',audio_direction:info.audio_direction||'',workflow,reference_asset_ids:linkedAssets.filter(a=>a.reference_image_id).map(a=>a.id),progress:0,stage:'queued'};
+          const job={...created,title:'镜头 '+String(index+1).padStart(2,'0')+' · '+(board.title||board.scene||''),storyboard_id:String(board.id||index+1),storyboard_index:index,duration_seconds:duration,aspect_ratio:ratio,prompt:info.prompt,negative_prompt:info.negative_prompt||negative,continuity_lock:info.continuity_lock||'',action_timeline:info.action_timeline||'',camera_plan:info.camera_plan||'',audio_direction:info.audio_direction||'',workflow,reference_asset_ids:referenceImages.map(item=>item.asset.id),progress:0,stage:'queued'};
           project.videoJobs=project.videoJobs||[];project.videoJobs.push(job);await persistJobs();succeeded++;
           status.textContent='已提交 '+succeeded+'/'+pending.length+'，失败 '+failed+'；当前镜头 '+(index+1)+' 已进入队列。';
         }catch(error){failed++;status.textContent='镜头 '+(index+1)+' 提交失败：'+error.message+'。继续处理后续分镜…';}
