@@ -21,10 +21,10 @@ export function renderImageStudio(project,state,esc){
 }
 async function enhance(settings,raw,negative,board,assets){
  if(settings.enhanceImagePrompt===false)return {prompt:raw,negative_prompt:negative};
- if(!settings.apiKey)throw new Error('提示词增强需要文本模型 API Key，请在设置页配置或关闭自动增强。');
+ const textHeaders=headers(settings.textHeaders);if(!settings.apiKey&&!Object.keys(textHeaders).length)throw new Error('提示词增强需要文本 API Key 或自定义认证请求头，请在设置页配置或关闭自动增强。');
  const system=(settings.prompts&&settings.prompts.image)||'你是专业动画美术指导和图像提示词工程师。输出完整、精确、可执行的图像提示词 JSON。';
  const user='将以下输入扩写为图像生成最终提示词。\n原始描述：'+raw+'\n用户负面提示词：'+negative+'\n分镜信息：'+JSON.stringify(board||{})+'\n角色和资产设定：'+JSON.stringify(assets||[])+'\n要求：角色外观、服装、发型、道具、场景、主体数量和空间关系保持一致；明确动作、表情、景别、机位、构图、前中后景、光线方向、色彩、材质、风格；排除文字水印与结构错误。只输出 JSON：{prompt,negative_prompt,continuity_lock,shot_plan}。prompt 必须完整独立，可直接送入图像模型。';
- const h=headers(settings.textHeaders);
+ const h=textHeaders;
  const r=await fetch(join(settings.baseUrl,settings.chatPath||'/chat/completions'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+settings.apiKey,...h},body:JSON.stringify({model:settings.model,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:Math.min(Number(settings.textTemperature||0.2),0.25)})});
  const data=await r.json();if(!r.ok)throw new Error(data.error&&data.error.message||'提示词增强 HTTP '+r.status);
  const out=parseJson(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content);
@@ -32,10 +32,10 @@ async function enhance(settings,raw,negative,board,assets){
  return {prompt:out.prompt,negative_prompt:[out.negative_prompt||'',negative||''].filter(Boolean).join(', '),continuity_lock:out.continuity_lock||'',shot_plan:out.shot_plan||''};
 }
 async function cloud(settings,prompt,negative,count,size){
- const key=settings.imageApiKey||settings.apiKey;if(!key)throw new Error('请在设置页配置图像 API Key');
+ const key=settings.imageApiKey||settings.apiKey;const custom=headers(settings.imageHeaders);if(!key&&!Object.keys(custom).length)throw new Error('请在设置页配置图像 API Key 或自定义认证请求头');
  const body={model:settings.imageModel,prompt:negative?prompt+'\nNegative prompt: '+negative:prompt,n:count,size};
  if(settings.imageResponseFormat)body.response_format=settings.imageResponseFormat;
- const r=await fetch(join(settings.imageBaseUrl,settings.imagePath||'/images/generations'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key,...headers(settings.imageHeaders)},body:JSON.stringify(body)});
+ const r=await fetch(join(settings.imageBaseUrl,settings.imagePath||'/images/generations'),{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{}),...custom},body:JSON.stringify(body)});
  const data=await r.json();if(!r.ok)throw new Error(data.error&&data.error.message||'图像 API HTTP '+r.status);
  if(!Array.isArray(data.data)||!data.data.length)throw new Error('图像 API 未返回图片');
  return Promise.all(data.data.map(async x=>{if(x.b64_json)return 'data:image/png;base64,'+x.b64_json;if(x.url){const r2=await fetch(x.url);if(!r2.ok)throw new Error('下载图片失败');return toData(await r2.blob());}throw new Error('响应中没有 b64_json 或 url');}));
