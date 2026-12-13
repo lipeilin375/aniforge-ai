@@ -388,7 +388,7 @@ class RenderRequest(BaseModel):
 
 AUDIO_ASSET_DIR = DATA_DIR / "audio-assets"
 MAX_AUDIO_ASSET_MB = max(1, int(os.getenv("MAX_AUDIO_ASSET_MB", "100")))
-ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
+ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 @app.post("/api/v1/audio/assets", dependencies=[Depends(auth)])
 async def upload_audio_asset(file: UploadFile = File(...)) -> dict:
