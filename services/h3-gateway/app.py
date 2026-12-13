@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+DATA_DIR = Path(os.getenv("H3_DATA_DIR", "/root/autodl-tmp/h3"))
+INPUT_DIR = DATA_DIR / "input"
+OUTPUT_DIR = DATA_DIR / "output"
+WORKFLOW_DIR = DATA_DIR / "workflows"
+DB_PATH = DATA_DIR / "jobs.sqlite3"
+COMFY_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+API_TOKEN = os.getenv("ANIFORGE_VIDEO_API_TOKEN", "")
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "100"))
+MAX_CONCURRENT_JOBS = max(1, int(os.getenv("MAX_CONCURRENT_JOBS", "1")))
+INPUT_MAP = json.loads(os.getenv("H3_INPUT_MAP", "{}"))
+app = FastAPI(title="AniForge MiniMax H3 Gateway", version="0.1.0")
+semaphore = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
+tasks: dict[str, asyncio.Task] = {}
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def db() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with db() as conn:
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS jobs (
+            job_id TEXT PRIMARY KEY, project_id TEXT, storyboard_id TEXT,
+            workflow TEXT NOT NULL, status TEXT NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+            stage TEXT NOT NULL DEFAULT 'queued', prompt TEXT NOT NULL, negative_prompt TEXT NOT NULL,
+            seed INTEGER, prompt_id TEXT, video_path TEXT, video_name TEXT,
+            error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        )
+        """)
+        conn.execute("UPDATE jobs SET status='failed', stage='gateway_restarted', error='Gateway restarted while job was running', updated_at=? WHERE status IN ('queued','running')", (utcnow(),))
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    init_db()
+
+
+async def auth(authorization: str | None = Header(default=None)) -> None:
+    if not API_TOKEN:
+        raise HTTPException(503, "Gateway token is not configured")
+    if authorization != f"Bearer {API_TOKEN}":
+        raise HTTPException(401, "Invalid API token")
+
+
+class JobRequest(BaseModel):
+    workflow: str = Field(pattern="^(fl2va|ref2va)$")
+    prompt: str = Field(min_length=3, max_length=12000)
+    negative_prompt: str = Field(default="", max_length=6000)
+    duration_seconds: int = Field(default=5, ge=4, le=15)
+    aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16|1:1|4:3|3:4)$")
+    seed: int = Field(default=-1, ge=-1, le=2147483647)
+    project_id: str = Field(default="", max_length=128)
+    storyboard_id: str = Field(default="", max_length=128)
+
+
+def update_job(job_id: str, **values: Any) -> None:
+    if not values:
+        return
+    allowed = {"status", "progress", "stage", "prompt_id", "video_path", "video_name", "error"}
+    fields = {k: v for k, v in values.items() if k in allowed}
+    fields["updated_at"] = utcnow()
+    assignments = ", ".join(f"{k}=?" for k in fields)
+    with db() as conn:
+        conn.execute(f"UPDATE jobs SET {assignments} WHERE job_id=?", (*fields.values(), job_id))
+
+
+def get_job(job_id: str) -> sqlite3.Row | None:
+    with db() as conn:
+        return conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+
+
+def set_path(root: dict, path: list[str], value: Any) -> None:
+    if len(path) != 2:
+        raise ValueError("Workflow input map path must contain [node_id, input_name]")
+    node_id, input_name = path
+    if node_id not in root or "inputs" not in root[node_id] or input_name not in root[node_id]["inputs"]:
+        raise ValueError(f"Workflow node input not found: {node_id}.{input_name}")
+    root[node_id]["inputs"][input_name] = value
+
+
+async def upload_to_comfy(file: UploadFile, client: httpx.AsyncClient) -> dict:
+    suffix = Path(file.filename or "upload.bin").suffix.lower()
+    allowed = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".wav", ".mp3", ".flac"}
+    if suffix not in allowed:
+        raise HTTPException(415, f"Unsupported upload extension: {suffix}")
+    data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, "Upload exceeds configured size limit")
+    safe_name = f"{uuid.uuid4().hex}{suffix}"
+    response = await client.post(
+        f"{COMFY_URL}/upload/image",
+        files={"image": (safe_name, data, file.content_type or "application/octet-stream")},
+        data={"type": "input", "overwrite": "true"},
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def process_job(job_id: str, payload: JobRequest, first_frame: UploadFile | None, last_frame: UploadFile | None,
+                      reference_images: list[UploadFile], reference_videos: list[UploadFile], reference_audios: list[UploadFile]) -> None:
+    async with semaphore:
+        try:
+            update_job(job_id, status="running", stage="preparing", progress=3)
+            workflow_file = WORKFLOW_DIR / f"h3-{payload.workflow}-api.json"
+            if not workflow_file.exists():
+                raise RuntimeError(f"Workflow file missing: {workflow_file}")
+            workflow = json.loads(workflow_file.read_text(encoding="utf-8"))
+            mapping = INPUT_MAP.get(payload.workflow, {})
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20)) as client:
+                values: dict[str, Any] = {
+                    "prompt": payload.prompt,
+                    "negative_prompt": payload.negative_prompt,
+                    "seed": payload.seed if payload.seed >= 0 else int(uuid.uuid4().int % 2147483647),
+                    "duration_seconds": payload.duration_seconds,
+                    "aspect_ratio": payload.aspect_ratio,
+                }
+                if first_frame:
+                    values["first_frame"] = await upload_to_comfy(first_frame, client)
+                if last_frame:
+                    values["last_frame"] = await upload_to_comfy(last_frame, client)
+                if reference_images:
+                    values["reference_images"] = [await upload_to_comfy(f, client) for f in reference_images]
+                if reference_videos:
+                    values["reference_videos"] = [await upload_to_comfy(f, client) for f in reference_videos]
+                if reference_audios:
+                    values["reference_audios"] = [await upload_to_comfy(f, client) for f in reference_audios]
+
+                for key, path in mapping.items():
+                    if key in values:
+                        value = values[key]
+                        if key in {"first_frame", "last_frame"} and isinstance(value, dict):
+                            value = value.get("name", "")
+                        set_path(workflow, path, value)
+
+                update_job(job_id, stage="submitting", progress=8)
+                queued = await client.post(f"{COMFY_URL}/prompt", json={"prompt": workflow, "client_id": job_id})
+                queued.raise_for_status()
+                prompt_id = queued.json().get("prompt_id")
+                if not prompt_id:
+                    raise RuntimeError(f"ComfyUI did not return prompt_id: {queued.text[:1000]}")
+                update_job(job_id, prompt_id=prompt_id, stage="sampling", progress=12)
+
+                for attempt in range(3600):
+                    await asyncio.sleep(2)
+                    history_response = await client.get(f"{COMFY_URL}/history/{prompt_id}")
+                    if history_response.status_code != 200:
+                        continue
+                    history = history_response.json().get(prompt_id)
+                    if not history:
+                        continue
+                    status_info = history.get("status", {})
+                    if status_info.get("status_str") == "error" or status_info.get("completed") is False and status_info.get("messages", []) and any("execution_error" in str(m) for m in status_info.get("messages", [])):
+                        raise RuntimeError("ComfyUI workflow execution failed; inspect ComfyUI logs")
+                    outputs = history.get("outputs", {})
+                    media = []
+                    for node in outputs.values():
+                        media.extend(node.get("videos", []))
+                        media.extend(node.get("gifs", []))
+                        media.extend(node.get("images", []))
+                    if media:
+                        update_job(job_id, stage="collecting", progress=92)
+                        item = media[0]
+                        params = {"filename": item.get("filename", ""), "subfolder": item.get("subfolder", ""), "type": item.get("type", "output")}
+                        video_response = await client.get(f"{COMFY_URL}/view", params=params)
+                        video_response.raise_for_status()
+                        ext = Path(params["filename"]).suffix.lower() or ".mp4"
+                        if ext not in {".mp4", ".webm", ".mov", ".mkv", ".gif"}:
+                            raise RuntimeError(f"Workflow output is not a video: {ext}")
+                        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+                        target = OUTPUT_DIR / f"{job_id}{ext}"
+                        target.write_bytes(video_response.content)
+                        update_job(job_id, status="succeeded", stage="complete", progress=100, video_path=str(target), video_name=target.name)
+                        return
+                    if status_info.get("status_str") == "error":
+                        raise RuntimeError("ComfyUI reported an execution error")
+                raise TimeoutError("ComfyUI job timed out after 2 hours")
+        except Exception as exc:
+            update_job(job_id, status="failed", stage="failed", error=str(exc)[:2000])
+        finally:
+            tasks.pop(job_id, None)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"ok": True, "service": "aniforge-h3-gateway", "comfyui": COMFY_URL}
+
+
+@app.post("/api/v1/video/jobs", dependencies=[Depends(auth)])
+async def create_job(
+    request_json: str = Form(...),
+    first_frame: UploadFile | None = File(default=None),
+    last_frame: UploadFile | None = File(default=None),
+    reference_images: list[UploadFile] = File(default=[]),
+    reference_videos: list[UploadFile] = File(default=[]),
+    reference_audios: list[UploadFile] = File(default=[]),
+) -> dict:
+    try:
+        payload = JobRequest.model_validate_json(request_json)
+    except Exception as exc:
+        raise HTTPException(422, f"Invalid request_json: {exc}") from exc
+    if payload.workflow == "fl2va" and (reference_images or reference_videos or reference_audios):
+        raise HTTPException(422, "FL2VA accepts first_frame/last_frame only; use ref2va for reference media")
+    if payload.workflow == "ref2va" and first_frame:
+        raise HTTPException(422, "Use reference_images for Ref2VA inputs")
+    if len(reference_images) > 9 or len(reference_videos) > 3 or len(reference_audios) > 3:
+        raise HTTPException(422, "Ref2VA accepts at most 9 images, 3 videos, and 3 audio clips")
+    job_id = uuid.uuid4().hex
+    now = utcnow()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO jobs(job_id,project_id,storyboard_id,workflow,status,progress,stage,prompt,negative_prompt,seed,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (job_id, payload.project_id, payload.storyboard_id, payload.workflow, "queued", 0, "queued", payload.prompt, payload.negative_prompt, payload.seed, now, now),
+        )
+    task = asyncio.create_task(process_job(job_id, payload, first_frame, last_frame, reference_images, reference_videos, reference_audios))
+    tasks[job_id] = task
+    return {"job_id": job_id, "status": "queued", "workflow": payload.workflow, "created_at": now}
+
+
+@app.get("/api/v1/video/jobs/{job_id}", dependencies=[Depends(auth)])
+async def job_status(job_id: str) -> dict:
+    row = get_job(job_id)
+    if not row:
+        raise HTTPException(404, "Job not found")
+    video = None
+    if row["status"] == "succeeded" and row["video_path"] and Path(row["video_path"]).is_file():
+        video = {"filename": row["video_name"], "mime_type": "video/mp4", "download_url": f"/api/v1/video/jobs/{job_id}/download"}
+    return {
+        "job_id": row["job_id"], "status": row["status"], "progress": row["progress"], "stage": row["stage"],
+        "workflow": row["workflow"], "seed": row["seed"], "error": row["error"], "video": video,
+        "created_at": row["created_at"], "updated_at": row["updated_at"],
+    }
+
+
+@app.get("/api/v1/video/jobs/{job_id}/download", dependencies=[Depends(auth)])
+async def download_video(job_id: str):
+    row = get_job(job_id)
+    if not row or row["status"] != "succeeded" or not row["video_path"]:
+        raise HTTPException(404, "Video is not ready")
+    path = Path(row["video_path"]).resolve()
+    if OUTPUT_DIR.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "Video file not found")
+    return FileResponse(path, media_type="video/mp4", filename=row["video_name"])
+
+
+@app.post("/api/v1/video/jobs/{job_id}/cancel", dependencies=[Depends(auth)])
+async def cancel_job(job_id: str) -> dict:
+    row = get_job(job_id)
+    if not row:
+        raise HTTPException(404, "Job not found")
+    if row["status"] in {"succeeded", "failed", "cancelled"}:
+        return {"job_id": job_id, "status": row["status"]}
+    task = tasks.get(job_id)
+    if task and row["status"] == "queued":
+        task.cancel()
+        update_job(job_id, status="cancelled", stage="cancelled", error="Cancelled by user")
+        return {"job_id": job_id, "status": "cancelled"}
+    raise HTTPException(409, "Job is already running; ComfyUI interruption is global and is not triggered to avoid cancelling other users' jobs")
