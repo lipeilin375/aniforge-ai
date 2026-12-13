@@ -3,6 +3,7 @@ import './styles.css';
 import { renderImageStudio, bindImageStudio } from './image-studio.js';
 import { renderVideoStudio, bindVideoStudio } from './video-studio.js';
 import { renderTimelineStudio, bindTimelineStudio } from './timeline-studio.js';
+import { renderProductionStudio, bindProductionStudio } from './production-studio.js';
 
 const $ = (s) => document.querySelector(s);
 const DEFAULT_PROMPTS = {
@@ -95,6 +96,7 @@ function render() {
     <button class="nav-item ${state.tab==='image'?'active':''}" data-tab="image">AI 图像工坊</button>
     <button class="nav-item ${state.tab==='video'?'active':''}" data-tab="video">▶　视频工坊</button>
     <button class="nav-item ${state.tab==='timeline'?'active':''}" data-tab="timeline">▤　剪辑时间线</button>
+    <button class="nav-item ${state.tab==='production'?'active':''}" data-tab="production">◈　制作调度</button>
     <button class="nav-item ${state.tab==='settings'?'active':''}" data-tab="settings">⚙　模型设置</button>
     <div class="sidebar-bottom"><div class="status-dot"></div> 本地工作空间 <span>已就绪</span></div>
   </aside>
@@ -111,6 +113,7 @@ function view(p) {
   if (state.tab==='image') return renderImageStudio(p,state,esc);
   if (state.tab==='video') return renderVideoStudio(p);
   if (state.tab==='timeline') return renderTimelineStudio(p);
+  if (state.tab==='production') return renderProductionStudio(p);
   if (!p) return `<div class="empty-state"><div class="empty-icon">✦</div><h1>把脑海中的故事，变成一部漫剧</h1><p>从一个灵感开始，让 AI 协助你完成剧本、分镜与角色资产。</p><button class="primary" id="emptyCreate">创建第一个项目</button></div>`;
   if (state.tab==='overview') return `
     <div class="page-heading"><div><div class="eyebrow">CREATIVE STUDIO / 01</div><h1>创作总览</h1><p>欢迎回来，今天也让灵感落地。</p></div><button class="primary" id="quickScript">✦ AI 生成故事大纲</button></div>
@@ -194,6 +197,7 @@ function bindView(){
   if(state.tab==='image'&&p) bindImageStudio(p,state,{persist,toast,render});
   if(state.tab==='video'&&p) bindVideoStudio(p,state,{persist,toast,render});
   if(state.tab==='timeline'&&p) bindTimelineStudio(p,state,{persist,toast,render});
+  if(state.tab==='production'&&p) bindProductionStudio(p,state,{persist,toast,render});
   on('addAsset',async()=>{const name=prompt('资产名称');if(!name)return;const type=prompt('类型：角色 / 场景 / 道具','角色')||'角色';const description=prompt('外观与设定描述','')||'';p.assets=p.assets||[];p.assets.push({id:crypto.randomUUID(),name,type,description,reference_image_id:null});await persist(p);render();});
   document.querySelectorAll('[data-delete-asset]').forEach(b=>b.onclick=async()=>{p.assets.splice(Number(b.dataset.deleteAsset),1);await persist(p);render();});
   document.querySelectorAll('[data-asset-reference]').forEach(e=>e.onchange=async()=>{const a=p.assets[Number(e.dataset.assetReference)];if(!a)return;a.reference_image_id=e.value||null;await persist(p);toast('资产标准参考图已更新');});
