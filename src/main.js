@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import './styles.css';
+import { renderImageStudio, bindImageStudio } from './image-studio.js';
 
 const $ = (s) => document.querySelector(s);
-const state = { projects: [], current: null, tab: 'overview', settings: JSON.parse(localStorage.getItem('aniforge-settings') || '{"baseUrl":"https://openrouter.ai/api/v1","model":"openai/gpt-4o-mini","apiKey":""}') };
+const defaults = {baseUrl:'https://openrouter.ai/api/v1',model:'openai/gpt-4o-mini',apiKey:'',imageProvider:'openai',imageBaseUrl:'https://api.openai.com/v1',imageModel:'gpt-image-1',comfyUrl:'http://127.0.0.1:8188',comfyWorkflow:''};
+const state = { projects: [], current: null, tab: 'overview', settings: {...defaults,...JSON.parse(localStorage.getItem('aniforge-settings') || '{}')} };
 const esc = (s='') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaultPrompt = '你是一位专业的动画编剧与分镜导演。请根据用户提供的创意，输出结构清晰、可制作的中文漫剧内容。';
 
@@ -27,6 +29,7 @@ function render() {
     <button class="nav-item ${state.tab==='script'?'active':''}" data-tab="script">▤　剧本工坊</button>
     <button class="nav-item ${state.tab==='storyboard'?'active':''}" data-tab="storyboard">▦　智能分镜</button>
     <button class="nav-item ${state.tab==='assets'?'active':''}" data-tab="assets">◇　角色与资产</button>
+    <button class="nav-item" data-tab="image">AI 图像工坊</button>
     <button class="nav-item ${state.tab==='settings'?'active':''}" data-tab="settings">⚙　模型设置</button>
     <div class="sidebar-bottom"><div class="status-dot"></div> 本地工作空间 <span>已就绪</span></div>
   </aside>
@@ -40,6 +43,7 @@ function render() {
 }
 function view(p) {
   if (state.tab==='settings') return settingsView();
+  if (state.tab==='image') return renderImageStudio(p,state,esc);
   if (!p) return `<div class="empty-state"><div class="empty-icon">✦</div><h1>把脑海中的故事，变成一部漫剧</h1><p>从一个灵感开始，让 AI 协助你完成剧本、分镜与角色资产。</p><button class="primary" id="emptyCreate">创建第一个项目</button></div>`;
   if (state.tab==='overview') return `
     <div class="page-heading"><div><div class="eyebrow">CREATIVE STUDIO / 01</div><h1>创作总览</h1><p>欢迎回来，今天也让灵感落地。</p></div><button class="primary" id="quickScript">✦ AI 生成故事大纲</button></div>
@@ -67,6 +71,7 @@ function bindView(){
   on('saveScript',async()=>{p.script=$('#scriptOutput').value;await persist(p);toast('剧本已保存');});
   on('copyScript',()=>navigator.clipboard.writeText($('#scriptOutput').value).then(()=>toast('已复制')));
   on('generateBoards',async()=>{await aiGenerate('将以下剧本拆解为分镜。只返回 JSON 数组，不要 Markdown 代码围栏。每项字段：title,shot,visual,camera,duration,prompt。至少生成 5 个镜头。剧本：'+$('#boardInput').value,'__boards',async v=>{try{const arr=JSON.parse(v.replace(/^\`\`\`json?/,'').replace(/\`\`\`$/,'').trim());p.storyboard=arr;await persist(p);render();}catch{toast('模型返回格式异常，请重试或调整提示词');}});});
+  if(state.tab==='image') bindImageStudio(p,state,{persist,toast,render});
   on('addAsset',async()=>{const name=prompt('资产名称');if(!name)return;const type=prompt('类型：角色 / 场景 / 道具','角色')||'角色';const description=prompt('外观与设定描述','')||'';p.assets=p.assets||[];p.assets.push({name,type,description});await persist(p);render();});
   document.querySelectorAll('[data-delete-asset]').forEach(b=>b.onclick=async()=>{p.assets.splice(Number(b.dataset.deleteAsset),1);await persist(p);render();});
   on('saveSettings',()=>{state.settings={baseUrl:$('#baseUrl').value.trim(),model:$('#model').value.trim(),apiKey:$('#apiKey').value.trim()};localStorage.setItem('aniforge-settings',JSON.stringify(state.settings));toast('模型配置已保存');render();});
