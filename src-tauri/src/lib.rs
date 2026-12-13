@@ -16,9 +16,9 @@ struct Project {
 }
 struct AppDb(Mutex<Connection>);
 
-fn db_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+fn db_path(app: &tauri::AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let dir = app.path().app_data_dir()?;
+    fs::create_dir_all(&dir)?;
     Ok(dir.join("aniforge.db"))
 }
 #[tauri::command]
