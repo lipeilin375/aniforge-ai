@@ -49,8 +49,8 @@ export function bindTimelineStudio(project,state,helpers){
   if(!t.clips.length)return helpers.toast('请先添加至少一个视频片段');
   if(!state.settings.videoGatewayUrl||!state.settings.videoApiToken)return helpers.toast('请先在设置页配置视频网关 URL 和 Token');
   renderButton.disabled=true;const status=$('#renderStatus'),output=$('#renderOutput');status.textContent='正在提交 FFmpeg 渲染任务…';output.innerHTML='';
-  const base=state.settings.videoGatewayUrl.replace(/\\/$/,'');
-  const request=async(path,options={})=>{const response=await fetch(base+'/'+path.replace(/^\\//,''),{...options,headers:{Authorization:'Bearer '+state.settings.videoApiToken,...(options.headers||{})}});if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,500));return response;};
+  const base=state.settings.videoGatewayUrl.replace(/\/$/,'');
+  const request=async(path,options={})=>{const response=await fetch(base+'/'+path.replace(/^\//,''),{...options,headers:{Authorization:'Bearer '+state.settings.videoApiToken,...(options.headers||{})}});if(!response.ok)throw new Error('HTTP '+response.status+' '+(await response.text()).slice(0,500));return response;};
   try{
    const payload={clips:t.clips.map(c=>({job_id:c.job_id,in_point:num(c.in_point),out_point:num(c.in_point)+num(c.duration)})),subtitles:t.subtitles.filter(x=>String(x.text||'').trim()&&num(x.end)>num(x.start)),aspect_ratio:$('#renderAspectRatio').value,fps:24};
    const created=await (await request('/api/v1/render/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
