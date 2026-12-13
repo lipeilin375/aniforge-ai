@@ -15,7 +15,7 @@ set -a; source .env; set +a
 uvicorn app:app --host 127.0.0.1 --port 8090
 ```
 
-Copy `app.py` into `/root/autodl-tmp/h3/app.py`. Keep ComfyUI bound to `127.0.0.1:8188`. Put `h3-fl2va-api.json` and `h3-ref2va-api.json` in the data disk `workflows/` directory. Workflow JSON must be ComfyUI **API format** and the node IDs in `H3_INPUT_MAP` must be checked against those exact files. The sample node IDs are placeholders, not universal IDs.
+From the repository root, run `cp services/h3-gateway/app.py /root/autodl-tmp/h3/app.py` and `cp services/h3-gateway/.env.example /root/autodl-tmp/h3/.env`. Edit the copied `.env`, then load it with `set -a; source /root/autodl-tmp/h3/.env; set +a` before launching Uvicorn. Keep ComfyUI bound to `127.0.0.1:8188`. Put `h3-fl2va-api.json` and `h3-ref2va-api.json` in the data disk `workflows/` directory. Workflow JSON must be ComfyUI **API format** and the node IDs in `H3_INPUT_MAP` must be checked against those exact files. The sample node IDs are placeholders, not universal IDs. The sample `negative_prompt` node is also illustrative. Set `ANIFORGE_CORS_ORIGINS` to the actual Tauri origins used by your build; never solve CORS by exposing the ComfyUI port.
 
 ## API
 
