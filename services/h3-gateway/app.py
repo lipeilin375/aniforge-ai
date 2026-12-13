@@ -26,6 +26,7 @@ DB_PATH = DATA_DIR / "jobs.sqlite3"
 COMFY_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
 API_TOKEN = os.getenv("ANIFORGE_VIDEO_API_TOKEN", "")
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "100"))
+MAX_TOTAL_UPLOAD_MB = int(os.getenv("MAX_TOTAL_UPLOAD_MB", "300"))
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("MAX_CONCURRENT_JOBS", "1")))
 INPUT_MAP = json.loads(os.getenv("H3_INPUT_MAP", "{}"))
 app = FastAPI(title="AniForge MiniMax H3 Gateway", version="0.1.0")
@@ -259,7 +260,10 @@ async def create_job(
         raise HTTPException(422, "Use reference_images for Ref2VA inputs")
     if len(reference_images) > 9 or len(reference_videos) > 3 or len(reference_audios) > 3:
         raise HTTPException(422, "Ref2VA accepts at most 9 images, 3 videos, and 3 audio clips")
+    total_upload_bytes = 0
+
     async def stage_upload(file: UploadFile | None) -> Path | None:
+        nonlocal total_upload_bytes
         if file is None:
             return None
         suffix = Path(file.filename or "upload.bin").suffix.lower()
@@ -268,7 +272,10 @@ async def create_job(
             raise HTTPException(415, f"Unsupported upload extension: {suffix}")
         data = await file.read(MAX_UPLOAD_MB * 1024 * 1024 + 1)
         if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
-            raise HTTPException(413, "Upload exceeds configured size limit")
+            raise HTTPException(413, "Upload exceeds per-file size limit")
+        total_upload_bytes += len(data)
+        if total_upload_bytes > MAX_TOTAL_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(413, "Combined uploads exceed configured request size limit")
         INPUT_DIR.mkdir(parents=True, exist_ok=True)
         path = INPUT_DIR / (uuid.uuid4().hex + suffix)
         path.write_bytes(data)
