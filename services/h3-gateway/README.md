@@ -2,6 +2,8 @@
 
 FastAPI gateway for an AutoDL-hosted ComfyUI MiniMax H3 instance. It provides authenticated asynchronous jobs and never exposes ComfyUI directly to the public network.
 
+The desktop video studio can submit pending storyboard shots sequentially to the gateway, preserving storyboard IDs and durations. Completed outputs can then be imported into the editing timeline in storyboard order; already-added clips are skipped.
+
 ## Install
 
 The following example clones the feature branch containing this gateway. After the PR is merged, replace the branch name with main.
