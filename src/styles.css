@@ -42,3 +42,29 @@
 .final-prompt{min-height:180px!important}
 .generated-meta details{font-size:10px;color:#a99be1}
 .generated-meta details p{max-height:220px;overflow:auto;white-space:pre-wrap}
+
+
+.video-workspace{display:grid;grid-template-columns:minmax(360px,.95fr) minmax(360px,1.05fr);gap:16px;align-items:start}
+.video-create{display:flex;flex-direction:column;gap:11px}
+.video-create .field-row{margin-top:0}
+.video-create input[type=file]{width:100%;padding:10px;border:1px dashed #484456;background:#14151d;color:#aaaaba;border-radius:8px;font-size:11px}
+.video-create [hidden]{display:none!important}
+.video-section-title{display:flex;flex-direction:column;gap:5px;margin-bottom:4px}
+.video-section-title b{font-size:14px;color:#e8e4f5}
+.video-section-title small,.video-hint{font-size:10px;color:#898a99;line-height:1.6}
+.video-actions,.video-job-actions{display:flex;gap:8px;flex-wrap:wrap}
+.video-jobs{min-width:0}
+.video-job-card{background:#191a22;border:1px solid #30313d;border-radius:10px;padding:14px;margin-bottom:10px}
+.video-job-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.video-job-head b{display:block;font-size:12px}
+.video-job-head small{display:block;color:#898a99;font-size:9px;margin-top:5px}
+.video-status{font-size:9px;border-radius:20px;padding:5px 8px;background:#282735;color:#aaa}
+.video-status.succeeded{background:#17352b;color:#8ce0b7}
+.video-status.failed{background:#3b2227;color:#f0a2aa}
+.video-status.running{background:#302a48;color:#c7b8ff}
+.video-progress{height:5px;background:#30313d;border-radius:9px;overflow:hidden;margin:13px 0 6px}
+.video-progress span{display:block;height:100%;background:#927cf0;transition:width .25s}
+.video-job-stage{display:block;color:#858596;font-size:9px;margin-bottom:10px}
+.video-error{font-size:10px;line-height:1.5;color:#f0a2aa;white-space:pre-wrap}
+.video-preview video{display:block;width:100%;max-height:360px;background:#08090d;border-radius:8px;margin-top:12px}
+@media(max-width:1050px){.video-workspace{grid-template-columns:1fr}}
