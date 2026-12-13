@@ -30,7 +30,7 @@ export function renderVideoStudio(project) {
   '<div class="field-row"><div><label>随机种子（-1 为随机）</label><input id="videoSeed" type="number" value="-1" min="-1"></div><div><label>生成说明</label><div class="video-hint">H3 单段建议 4–15 秒。长场景拆成多个分镜。</div></div></div><div class="divider-line"></div>' +
   '<div id="fl2vaInputs"><label>首帧图片（可选）</label><input id="videoFirstFrame" type="file" accept="image/png,image/jpeg,image/webp"><label>尾帧图片（可选）</label><input id="videoLastFrame" type="file" accept="image/png,image/jpeg,image/webp"></div>' +
   '<div id="ref2vaInputs" hidden><label>角色 / 场景参考图片（最多 9 张）</label><input id="videoRefImages" type="file" accept="image/*" multiple><label>动作 / 镜头参考视频（最多 3 个）</label><input id="videoRefVideos" type="file" accept="video/*" multiple><label>音频参考（最多 3 个）</label><input id="videoRefAudios" type="file" accept="audio/*" multiple></div>' +
-  '<div class="video-actions"><button class="primary" id="submitVideoJob">✦ 提交 H3 生成任务</button><button class="secondary" id="fillVideoFromBoard">从分镜填充</button><button class="secondary" id="batchStoryboardVideos">批量提交未生成分镜</button></div><div id="videoStudioStatus" class="status-message"></div><div id="videoBatchStatus" class="status-message"></div>' +
+  '<div class="video-actions"><button class="secondary" id="previewVideoPrompt">✦ 增强提示词预览</button><button class="primary" id="submitVideoJob">✦ 提交 H3 生成任务</button><button class="secondary" id="fillVideoFromBoard">从分镜填充</button><button class="secondary" id="batchStoryboardVideos">批量提交未生成分镜</button></div><div id="videoStudioStatus" class="status-message"></div><div id="videoBatchStatus" class="status-message"></div>' +
   '<p class="notice">生成会消耗 AutoDL GPU 运行时间。首帧/尾帧用于 FL2VA；角色图片、视频和音频参考用于 Ref2VA。请先在设置页配置网关 URL 与 Token。</p></section>' +
   '<section class="video-jobs"><div class="gallery-heading"><div><h2>项目视频任务</h2><p>' + jobs.length + ' 个任务 · 自动刷新进度</p></div></div><div id="videoJobList">' + (jobs.length ? jobs.slice().reverse().map(jobCard).join('') : '<div class="hint-card">尚无视频任务。选择一个分镜开始生成。</div>') + '</div></section></div>';
 }
@@ -185,8 +185,9 @@ export function bindVideoStudio(project, state, helpers) {
           const raw=String(board.video_prompt||[board.visual,board.action,board.expression,board.camera,board.composition,board.lighting,board.continuity].filter(Boolean).join('；')).trim();
           if(raw.length<3)throw new Error('分镜缺少可用的视频提示词');
           const durationMatch=String(board.duration||'5').match(/[0-9]+(?:\.[0-9]+)?/);
-          const duration=Math.max(4,Math.min(15,Number(durationMatch?.[0]||5)));
-          const ratio=board.aspect_ratio||'16:9';
+          const duration=Math.max(4,Math.min(15,Math.round(Number(durationMatch?.[0]||5))));
+          const allowedRatios=['16:9','9:16','1:1','4:3','3:4'];
+          const ratio=allowedRatios.includes(board.aspect_ratio)?board.aspect_ratio:'16:9';
           const negative=board.video_negative_prompt||board.negative_prompt||'flicker, jitter, identity drift, deformed anatomy, extra limbs, text, watermark';
           const info=await enhanceVideoPrompt(raw,negative,board,duration,ratio);
           const linkedAssets=assetsForBoard(board),referenceImages=[];
