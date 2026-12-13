@@ -156,7 +156,7 @@ export function bindVideoStudio(project, state, helpers) {
         appendMany('reference_images',$('#videoRefImages').files);appendMany('reference_videos',$('#videoRefVideos').files);appendMany('reference_audios',$('#videoRefAudios').files);
       }
       const response=await request(settings.videoSubmitPath || '/api/v1/video/jobs',{method:'POST',body:form});const created=await response.json();
-      const job={...created,title:board?'镜头 '+requestData.storyboard_id:'新视频任务',prompt,negative_prompt:negative,continuity_lock:promptInfo.continuity_lock||'',action_timeline:promptInfo.action_timeline||'',camera_plan:promptInfo.camera_plan||'',audio_direction:promptInfo.audio_direction||'',workflow,progress:0,stage:'queued'};
+      const job={...created,title:board?'镜头 '+requestData.storyboard_id:'新视频任务',duration_seconds:requestData.duration_seconds,aspect_ratio:requestData.aspect_ratio,prompt,negative_prompt:negative,continuity_lock:promptInfo.continuity_lock||'',action_timeline:promptInfo.action_timeline||'',camera_plan:promptInfo.camera_plan||'',audio_direction:promptInfo.audio_direction||'',workflow,progress:0,stage:'queued'};
       project.videoJobs=project.videoJobs||[];project.videoJobs.push(job);await persistJobs();
       status.textContent='任务已提交：'+created.job_id+'。正在等待 AutoDL GPU。';
       const list=$('#videoJobList');if(list){list.innerHTML=project.videoJobs.slice().reverse().map(jobCard).join('');bindJobButtons();}
