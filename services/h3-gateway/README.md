@@ -1,0 +1,40 @@
+# AniForge MiniMax H3 Gateway
+
+FastAPI gateway for an AutoDL-hosted ComfyUI MiniMax H3 instance. It provides authenticated asynchronous jobs and never exposes ComfyUI directly to the public network.
+
+## Install
+
+```bash
+cd /root/autodl-tmp/h3
+python -m venv .venv
+source .venv/bin/activate
+pip install -r /path/to/aniforge-ai/services/h3-gateway/requirements.txt
+cp /path/to/aniforge-ai/services/h3-gateway/.env.example .env
+# Edit .env: set a long token and map node IDs to your actual API workflow.
+set -a; source .env; set +a
+uvicorn app:app --host 127.0.0.1 --port 8090
+```
+
+Copy `app.py` into `/root/autodl-tmp/h3/app.py`. Keep ComfyUI bound to `127.0.0.1:8188`. Put `h3-fl2va-api.json` and `h3-ref2va-api.json` in the data disk `workflows/` directory. Workflow JSON must be ComfyUI **API format** and the node IDs in `H3_INPUT_MAP` must be checked against those exact files. The sample node IDs are placeholders, not universal IDs.
+
+## API
+
+- `GET /health` health check (no secret data returned).
+- `POST /api/v1/video/jobs` authenticated multipart form: `request_json` plus optional `first_frame`, `last_frame`, `reference_images`, `reference_videos`, `reference_audios`.
+- `GET /api/v1/video/jobs/{job_id}` authenticated status/progress.
+- `GET /api/v1/video/jobs/{job_id}/download` authenticated MP4 download.
+- `POST /api/v1/video/jobs/{job_id}/cancel` authenticated cancellation for queued jobs. Running-job interruption is deliberately not sent to ComfyUI because its interrupt endpoint is global and could stop another user's task.
+
+`request_json` fields: `workflow` (`fl2va` or `ref2va`), `prompt`, `negative_prompt`, `duration_seconds` (4–15), `aspect_ratio`, `seed` (-1 for random), `project_id`, `storyboard_id`.
+
+Ref2VA accepts up to 9 images, 3 videos and 3 audio clips. The selected ComfyUI workflow must expose corresponding input nodes and `H3_INPUT_MAP` entries before those files can be consumed. The gateway uploads media to ComfyUI and injects the returned input filename for mapped nodes.
+
+## Security and operations
+
+- Set `ANIFORGE_VIDEO_API_TOKEN` to a unique random secret and configure the same token in AniForge Settings.
+- Keep ComfyUI and this gateway bound to loopback. Expose only the gateway through an HTTPS reverse proxy or authenticated tunnel.
+- Put `H3_DATA_DIR` on AutoDL's persistent data disk. Back up `jobs.sqlite3`, workflow JSON, and output files.
+- The gateway serializes H3 jobs by default. Increase `MAX_CONCURRENT_JOBS` only after validating VRAM and model offload behaviour.
+- This is a single-instance gateway. For multi-worker deployments, replace in-memory task scheduling with a durable queue/worker service.
+- ComfyUI output node must save a video (for example an MP4 Video Combine node) into the output history. The gateway accepts `videos`, `gifs`, or `images` history outputs but rejects non-video file extensions.
+- This implementation is a starter service. Validate workflow input mapping, actual output extension, upload limits, and restart behaviour with your specific ComfyUI build before production use.
