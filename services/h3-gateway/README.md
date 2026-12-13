@@ -7,6 +7,8 @@ FastAPI gateway for an AutoDL-hosted ComfyUI MiniMax H3 instance. It provides au
 The following example clones the feature branch containing this gateway. After the PR is merged, replace the branch name with main.
 
 ```bash
+sudo apt-get update && sudo apt-get install -y ffmpeg
+ffmpeg -version
 cd /root/autodl-tmp
 git clone --depth 1 --branch feature/ai-image-studio https://github.com/lipeilin375/aniforge-ai.git
 cd /root/autodl-tmp/h3
@@ -28,7 +30,11 @@ Keep ComfyUI bound to 127.0.0.1:8188. Put h3-fl2va-api.json and h3-ref2va-api.js
 - `POST /api/v1/video/jobs` authenticated multipart form: `request_json` plus optional `first_frame`, `last_frame`, `reference_images`, `reference_videos`, `reference_audios`.
 - `GET /api/v1/video/jobs/{job_id}` authenticated status/progress.
 - `GET /api/v1/video/jobs/{job_id}/download` authenticated MP4 download.
-- `POST /api/v1/video/jobs/{job_id}/cancel` authenticated cancellation for queued jobs. Running-job interruption is deliberately not sent to ComfyUI because its interrupt endpoint is global and could stop another user's task.
+- `POST /api/v1/video/jobs/{job_id}/cancel` authenticated cancellation for queued jobs.
+- `POST /api/v1/render/jobs` creates an asynchronous FFmpeg render from completed H3 job IDs, trim ranges, aspect ratio, frame rate, and optional SRT subtitles.
+- `GET /api/v1/render/jobs/{render_id}` returns render progress; `GET /api/v1/render/jobs/{render_id}/download` downloads the MP4 with an optional soft subtitle track.
+
+The render worker requires FFmpeg with the `libx264` encoder and MP4 `mov_text` subtitle support. Install it on the same host as the gateway (`apt-get install ffmpeg` on Debian/Ubuntu). Rendering currently normalizes every shot to the selected canvas and 24fps, then concatenates the clips. It does not yet mix audio, add transitions, or burn subtitles into the pixels; subtitles are muxed as a selectable MP4 text track. Running-job interruption is deliberately not sent to ComfyUI because its interrupt endpoint is global and could stop another user's task.
 
 `request_json` fields: `workflow` (`fl2va` or `ref2va`), `prompt`, `negative_prompt`, `duration_seconds` (4–15), `aspect_ratio`, `seed` (-1 for random), `project_id`, `storyboard_id`.
 
