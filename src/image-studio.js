@@ -68,14 +68,14 @@ export function bindImageStudio(project,state,helpers){
   button.disabled=true;button.textContent='✦ 正在执行流水线…';
   try{
    step('enhance','步骤 1/4：正在分析角色、场景、镜头和画面连续性…');
-   const promptInfo=await enhance(settings,raw,negative,board,project.assets||[]);
+   const linkedAssets=board&&Array.isArray(board.asset_ids)?(project.assets||[]).filter(a=>board.asset_ids.includes(a.id)):(project.assets||[]);const promptInfo=await enhance(settings,raw,negative,board,linkedAssets);
    $('#finalImagePrompt').value=promptInfo.prompt;$('#finalNegativePrompt').value=promptInfo.negative_prompt;
    step('submit','步骤 2/4：正在提交 '+(settings.imageProvider==='comfyui'?'ComfyUI':'云端图像 API')+' 任务…');
    const name=settings.imageProvider==='comfyui'?'ComfyUI':'Cloud Image API';
    const images=settings.imageProvider==='comfyui'?await comfy(settings,promptInfo.prompt,promptInfo.negative_prompt,count,msg=>{status.textContent='步骤 2/4：'+msg;}):await cloud(settings,promptInfo.prompt,promptInfo.negative_prompt,count,size);
    step('collect','步骤 3/4：已收到 '+images.length+' 张图像，正在整理资产…');
    project.generatedImages=project.generatedImages||[];
-   images.forEach((src,i)=>project.generatedImages.push({id:crypto.randomUUID(),title:idx===''?'AI 生成图像':'镜头 '+(Number(idx)+1)+' · 生成图像',src,prompt:raw,finalPrompt:promptInfo.prompt,negativePrompt:promptInfo.negative_prompt,continuityLock:promptInfo.continuity_lock||'',shotPlan:promptInfo.shot_plan||'',provider:name,seed:settings.imageProvider==='comfyui'?Number(settings.comfySeed||0)+i:null,created_at:new Date().toLocaleString()}));
+   images.forEach((src,i)=>project.generatedImages.push({id:crypto.randomUUID(),title:idx===''?'AI 生成图像':'镜头 '+(Number(idx)+1)+' · 生成图像',src,prompt:raw,finalPrompt:promptInfo.prompt,negativePrompt:promptInfo.negative_prompt,continuityLock:promptInfo.continuity_lock||'',shotPlan:promptInfo.shot_plan||'',asset_ids:board&&Array.isArray(board.asset_ids)?board.asset_ids.slice():[],storyboard_id:board?.id||String(Number(idx)+1),provider:name,seed:settings.imageProvider==='comfyui'?Number(settings.comfySeed||0)+i:null,created_at:new Date().toLocaleString()}));
    project.updated_at=new Date().toLocaleString();step('save','步骤 4/4：正在保存图像、提示词与连续性记录…');await helpers.persist(project);
    status.textContent='完成：'+images.length+' 张图像已保存，最终提示词与连续性约束已归档。';helpers.render();
   }catch(e){status.textContent='生成失败：'+(e.message||String(e));}
