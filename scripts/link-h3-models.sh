@@ -16,14 +16,7 @@ fi
 link_model() {
   local filename="$1" subdir="$2"
   local source target
-  source="$(find -L "$SOURCE_ROOT" -type f -name "$filename" -print -quit 2>/dev/null || true)"
-  if [[ -z "$source" || ! -r "$source" ]]; then
-    echo "MISSING  $filename"
-    return 1
-  fi
-
   target="$COMFYUI_DIR/models/$subdir/$filename"
-  mkdir -p "$(dirname "$target")"
   if [[ -e "$target" ]]; then
     if [[ -L "$target" && "$(readlink -f "$target" 2>/dev/null || true)" == "$(readlink -f "$source")" ]]; then
       echo "OK      $filename (already linked)"
@@ -37,6 +30,12 @@ link_model() {
     return 1
   fi
 
+  source="$(find -L "$SOURCE_ROOT" -type f -name "$filename" -print -quit 2>/dev/null || true)"
+  if [[ -z "$source" || ! -r "$source" ]]; then
+    echo "MISSING  $filename"
+    return 1
+  fi
+  mkdir -p "$(dirname "$target")"
   ln -s "$source" "$target"
   echo "LINKED  $filename -> $source"
 }
@@ -57,7 +56,11 @@ link_variant_family() {
   local found=0 failed=0
   for quant in int8_convrot fp8_scaled w6a8; do
     local filename="minimax_h3_${family}_pruned_${quant}.safetensors"
-    if find -L "$SOURCE_ROOT" -type f -name "$filename" -print -quit 2>/dev/null | grep -q .; then
+    local target="$COMFYUI_DIR/models/diffusion_models/$filename"
+    if [[ -r "$target" ]]; then
+      found=1
+      echo "EXISTS  $target (left untouched)"
+    elif find -L "$SOURCE_ROOT" -type f -name "$filename" -print -quit 2>/dev/null | grep -q .; then
       found=1
       link_model "$filename" diffusion_models || failed=1
     fi
