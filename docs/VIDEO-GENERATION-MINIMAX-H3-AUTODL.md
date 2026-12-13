@@ -300,3 +300,18 @@ ComfyUI 启动参数与具体 H3 节点版本绑定，按官方 H3 ComfyUI 教�
 - 社区 AutoDL 部署参考：<https://github.com/JuneYaooo/minimax-h3-autodl>
 
 > 版本提示：H3、ComfyUI 节点和 CUDA 依赖仍在演进。本文锁定的是可复现部署策略，不应将示例版本号永久化；每次升级先复制环境、记录 commit 和模型 revision，再进行冒烟测试。
+
+
+## FFmpeg 成片渲染
+
+在运行 FastAPI 网关的 AutoDL 主机安装 FFmpeg：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ffmpeg
+ffmpeg -version
+```
+
+网关提供异步渲染接口：`POST /api/v1/render/jobs` 接收已完成的 H3 job_id、每镜头入点/时长、画幅、帧率和字幕；随后可通过 `GET /api/v1/render/jobs/{render_id}` 查询进度，并从 `GET /api/v1/render/jobs/{render_id}/download` 下载 MP4。默认最多 80 个片段、总时长 1800 秒，可通过 `MAX_RENDER_CLIPS` 和 `MAX_RENDER_SECONDS` 调整。
+
+当前渲染会统一视频尺寸、帧率和像素格式后拼接，并将字幕封装为可开关的 MP4 文本字幕轨道。当前版本不混合音频、不添加转场，也不把字幕烧录进画面；这些能力将继续迭代。
