@@ -131,7 +131,7 @@ def set_path(root: dict, path: Any, value: Any) -> None:
 
 async def upload_to_comfy(file: Path, client: httpx.AsyncClient) -> dict:
     suffix = file.suffix.lower()
-    allowed = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".wav", ".mp3", ".flac"}
+    allowed = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".mkv", ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
     if suffix not in allowed:
         raise HTTPException(415, f"Unsupported upload extension: {suffix}")
     data = file.read_bytes()
@@ -418,7 +418,7 @@ ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".o
 async def upload_audio_asset(file: UploadFile = File(...)) -> dict:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED_AUDIO_EXTENSIONS:
-        raise HTTPException(415, "Supported audio formats: WAV, MP3, M4A, AAC, FLAC, OGG")
+        raise HTTPException(415, "Supported audio formats: WAV, MP3, M4A, AAC, FLAC, OGG, OPUS")
     data = await file.read(MAX_AUDIO_ASSET_MB * 1024 * 1024 + 1)
     if not data:
         raise HTTPException(422, "Audio file is empty")
