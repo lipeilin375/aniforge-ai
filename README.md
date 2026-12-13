@@ -8,6 +8,11 @@ AniForge AI 是一个基于 Tauri 2 + Vite 的桌面漫剧创作工作台，支�
 - AI 剧本：兼容 OpenAI Chat Completions API 的文本模型。
 - 智能分镜：将剧本拆解为镜头、景别、运镜与画面提示词。
 - 角色与资产：管理角色、场景和道具设定。
+- MiniMax H3 视频工坊：
+  - FL2VA 首尾帧视频与 Ref2VA 多模态参考任务提交。
+  - 自动增强视频提示词，约束角色外观、动作节拍、运镜和连续性。
+  - 异步任务状态、进度查询、预览与 MP4 下载。
+  - 通过独立 FastAPI 网关连接 AutoDL ComfyUI，不将 H3 模型打包进桌面应用。
 - AI 图像工坊：
   - 云端图像 API：兼容 OpenAI Images 风格的图像生成接口。
   - 本地 ComfyUI：自定义提交、历史查询、图片读取路径及 API 工作流。
@@ -24,6 +29,7 @@ AniForge AI 是一个基于 Tauri 2 + Vite 的桌面漫剧创作工作台，支�
 | 文本模型 | Base URL、请求路径、模型 ID、API Key、自定义请求头、温度 |
 | 云端图像 API | Base URL、请求路径、模型 ID、独立 API Key、自定义请求头、响应格式 |
 | ComfyUI | 服务地址、提交路径、历史查询路径、图片读取路径、自定义请求头、API 工作流、基础种子 |
+| MiniMax H3 视频网关 | Gateway URL、独立 Token、任务提交/查询/取消/下载路径、轮询间隔 |
 
 自定义请求头使用 JSON 对象，例如：
 
@@ -38,11 +44,12 @@ AniForge AI 是一个基于 Tauri 2 + Vite 的桌面漫剧创作工作台，支�
 
 ## 分阶段提示词工程
 
-设置页提供三套可编辑系统提示词，并支持恢复默认模板：
+设置页提供四套可编辑系统提示词，并支持恢复默认模板：
 
 1. **剧本创作**：约束人物动机、戏剧结构、场景因果、对白差异和设定连续性。
 2. **分镜拆解**：约束动作节拍、景别机位、轴线、视线、道具位置、光源方向和镜头连续性，输出结构化 JSON。
 3. **图像提示词增强**：把粗略描述扩写为包含角色锚点、动作表情、空间关系、构图、镜头、光线、色彩、材质和负面约束的最终提示词。
+4. **视频提示词增强**：为 H3 生成动作时间节拍、摄影机运动、连续性约束和音频方向。
 
 图像工坊会展示最终提示词，并把提示词与生成图像一起归档。自动增强依赖已配置的文本模型接口。
 
@@ -77,11 +84,13 @@ npm run tauri -- dev
 npm run tauri -- build
 ```
 
-## 视频生成规划：MiniMax H3 + AutoDL
+## 视频生成：MiniMax H3 + AutoDL
 
-视频生成采用独立 AutoDL 推理服务，推荐 ComfyUI + MiniMax H3 量化权重，通过受控 FastAPI 网关向桌面端提供异步任务接口。推荐先以 RTX 5090 32GB 单卡量化/offload 路线验证 FL2VA，再扩展 Ref2VA 多模态参考生成。详细硬件规划、模型清单、安装步骤、网络安全、API 契约、漫剧工作流和验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。
+桌面端已包含视频工坊，支持 FL2VA/Ref2VA 任务提交、提示词增强、任务轮询、预览和下载。仓库同时提供 FastAPI 网关起步服务：`services/h3-gateway/`。AutoDL 侧需要自行部署 ComfyUI H3 模型、导出对应 API 工作流，并按实际节点 ID 配置 H3_INPUT_MAP。推荐 RTX 5090 32GB 量化/offload 起步，预算充足时使用更大显存实例。
 
-注意：这份文档是部署与集成方案，当前版本尚未实现视频生成 UI、网关服务或视频剪辑时间线。H3 本地 Base 权重以 768p 为目标；官方 2K 增强需使用额外托管 API。
+详细硬件规划、模型准备、安装步骤、网关配置、API 契约、网络安全、验收标准见 [AutoDL MiniMax H3 部署方案](docs/VIDEO-GENERATION-MINIMAX-H3-AUTODL.md)。网关的部署与安全注意事项见 [H3 Gateway README](services/h3-gateway/README.md)。
+
+注意：仓库提供的是网关起步实现，不包含 AutoDL 实例或模型权重。ComfyUI 工作流节点 ID 必须按你的实际 API JSON 修改；剪辑时间线、配音/字幕、多轨混音和完整 MP4 剪辑导出仍属于后续开发。H3 本地 Base 工作流以 768p 为基线，官方 2K 流程还需托管增强服务。
 
 ## 当前边界
 
